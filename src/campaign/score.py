@@ -5,7 +5,7 @@ Every scoring choice lives in ``ScoreConfig`` (``config.py``); its hash is store
 score(params, command, ic="rest", ic_seed=0, config=None)
     Simulates ``config.duration_ms`` (BDF, rtol 1e-6, atol 1e-8, max step 2.5 ms, sampled every 10 ms,
     BLAS limited to one thread), analyses the last ``config.analysis_ms``, and returns ONE flat dict
-    of scalars: parameters (``p_*``), run identity (command, ic, ic_seed, fast, config_hash,
+    of scalars: parameters (``p_*``), run identity (command, ic, ic_seed, fast, metric_hash, objective_hash,
     git_commit, blas_threads, wall_time_s, status, error) and metrics (``METRIC_COLUMNS``).  No traces
     and no arrays: ``ROW_COLUMNS`` is the fixed column order.  Never raises: invalid parameters,
     solver failure and exceptions become ``status`` != 'ok' with ``error`` filled.
@@ -23,15 +23,20 @@ objective(params, config=None, ics=None)
     ``config.ensemble_aggregate``) of
         J_c = w1 d(P/A, B_c) + w2 |phi_DV - 0.5| + w3 d(f, freq_band) + w4 (1 - R^2) + w5 UI,
     d(x, [lo, hi]) = distance to the band (0 inside).  A command is *failed* if its status is not 'ok',
-    it is not classified 'rhythm', harmonic_flag or unwrap_flag is set, or any term is not finite (a UI
-    that the gate closed is no term); a failed command contributes ``config.penalty`` and no J_c
-    term.  J is always finite; J >= penalty means at least one command (IC) failed.
+    it is not classified 'rhythm', too_few_cycles, alternation_flag, harmonic_flag or unwrap_flag is set, or
+    any term is not finite (a UI that the gate closed is no term); a failed command contributes ``config.penalty`` and no J_c
+    term.  J is always finite.  With K = 1, J >= penalty iff a command failed; with K > 1 and the 'mean'
+    aggregate a failed IC adds penalty / K to that command, so read ``details[c]['failed']`` (and
+    ``details[c]['per_ic']``) rather than comparing J with the penalty.  UI enters capped at ``ui_cap`` (see
+    ``ui_term`` for the gate options); the other terms are not capped.
 """
 
 import functools
+import platform
 import subprocess
 import time as _time
 import traceback
+import warnings
 from dataclasses import fields
 from pathlib import Path
 
@@ -51,25 +56,62 @@ FLOAT_METRICS = (
     "frequency_hz", "side_frequency_hz", "pa_cycles", "linearity_r2", "ui",
     "phase_step_1", "phase_step_2", "phase_step_3", "phase_step_4", "phase_step_5",
     "mean_abs_dv_phase_dev", "dv_fundamental_pp_mv", "cycle_cv", "n_cycles", "kappa_pp_mv",
+    "ui_raw", "frequency_segment", "alternation_lost_fraction",
 )
-FLAG_METRICS = ("unwrap_flag", "harmonic_flag", "below_two_cycles", "ui_gated_out")
+FLAG_METRICS = ("unwrap_flag", "harmonic_flag", "too_few_cycles", "alternation_flag", "ui_gated_out")
 METRIC_COLUMNS = FLOAT_METRICS + ("classification",) + FLAG_METRICS
 PARAM_COLUMNS = tuple(f"p_{f.name}" for f in fields(CampaignParams))
-IDENTITY_COLUMNS = ("command", "ic", "ic_seed", "fast", "config_hash", "git_commit", "blas_threads",
-                    "wall_time_s", "status", "error", "nfev")
+ENV_COLUMNS = ("numpy_version", "scipy_version", "blas", "platform", "cpu")
+IDENTITY_COLUMNS = ("command", "ic", "ic_seed", "fast", "metric_hash", "objective_hash", "git_commit", "blas_threads",
+                    "wall_time_s", "status", "error", "nfev") + ENV_COLUMNS
 ROW_COLUMNS = IDENTITY_COLUMNS + PARAM_COLUMNS + METRIC_COLUMNS  # plus 'config_json' when embedded
 
 
 @functools.lru_cache(maxsize=1)
 def git_commit():
+    """Short HEAD sha, '+dirty' if tracked files differ from HEAD or untracked files exist under src/."""
     here = Path(__file__).resolve().parent
     try:
         sha = subprocess.run(["git", "rev-parse", "--short=10", "HEAD"], cwd=here, capture_output=True,
                              text=True, check=True).stdout.strip()
-        dirty = subprocess.run(["git", "diff", "--quiet", "HEAD"], cwd=here).returncode != 0
-        return sha + ("+dirty" if dirty else "")
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--", ".."], cwd=here,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        return sha + ("+dirty" if status else "")
     except Exception:  # noqa: BLE001
         return "unknown"
+
+
+@functools.lru_cache(maxsize=1)
+def environment():
+    """numpy / scipy versions, BLAS vendor+version, platform and CPU (cached; stored in every row)."""
+    import numpy
+    import scipy
+
+    blas = ""
+    try:
+        from threadpoolctl import threadpool_info
+
+        blas = ";".join(f"{i.get('internal_api')} {i.get('version')}" for i in threadpool_info()
+                        if i.get("user_api") == "blas")
+    except Exception:  # noqa: BLE001
+        pass
+    if not blas:
+        try:
+            cfg = numpy.show_config(mode="dicts")
+            blas = f"{cfg['Build Dependencies']['blas']['name']} {cfg['Build Dependencies']['blas'].get('version', '')}"
+        except Exception:  # noqa: BLE001
+            blas = "unknown"
+    cpu = platform.processor() or platform.machine()
+    try:
+        cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True,
+                             check=True).stdout.strip() or cpu
+    except Exception:  # noqa: BLE001
+        try:
+            cpu = next(l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name"))
+        except Exception:  # noqa: BLE001
+            pass
+    return {"numpy_version": numpy.__version__, "scipy_version": scipy.__version__, "blas": blas,
+            "platform": platform.platform(), "cpu": cpu}
 
 
 def _blas_threads():
@@ -82,8 +124,9 @@ def _blas_threads():
 def _empty_row(params, command, ic, ic_seed, config, embed_config):
     rec = {c: np.nan for c in FLOAT_METRICS}
     rec.update({"classification": None, **{c: None for c in FLAG_METRICS}})
-    rec.update(command=command, ic=ic, ic_seed=int(ic_seed), fast=bool(config.fast), config_hash=config.hash(),
-               git_commit=git_commit(), blas_threads=0, wall_time_s=np.nan, status="ok", error="", nfev=-1)
+    rec.update(command=command, ic=ic, ic_seed=int(ic_seed), fast=bool(config.fast), metric_hash=config.metric_hash(),
+               objective_hash=config.objective_hash(), git_commit=git_commit(), blas_threads=0, wall_time_s=np.nan,
+               status="ok", error="", nfev=-1, **environment())
     rec.update({f"p_{k}": v for k, v in params.to_dict().items()})
     if embed_config:
         rec["config_json"] = config.to_json()
@@ -93,6 +136,10 @@ def _empty_row(params, command, ic, ic_seed, config, embed_config):
 def _run(params, command, ic, ic_seed, config, embed_config=True, keep=False):
     """(row, solution or None).  Never raises."""
     t0 = _time.perf_counter()
+    try:
+        ic, ic_seed = model.parse_ic(ic, ic_seed)  # canonical identity: rest ignores the seed, rand3 == ('rand', 3)
+    except (ValueError, TypeError):
+        pass  # an unknown ic becomes an 'exception' row below
     rec, sol = _empty_row(params, command, ic, ic_seed, config, embed_config), None
     try:
         problems = params.problems()
@@ -134,7 +181,7 @@ def _run(params, command, ic, ic_seed, config, embed_config=True, keep=False):
 def score(params, command, ic="rest", ic_seed=0, config=None, embed_config=True):
     """Simulate and measure one (params, command, ic, ic_seed) under ``config``.  Never raises.
 
-    ``embed_config=False`` leaves the config JSON out of the row (only ``config_hash``); keep the config
+    ``embed_config=False`` leaves the config JSON out of the row (only the two hashes); keep the config
     elsewhere and pass it to ``rerun``.
     """
     config = ScoreConfig() if config is None else config
@@ -168,8 +215,8 @@ def row_to_params(row):
 def rerun(row, save_traces=None, config=None):
     """Re-simulate a stored row.  Returns (new_row, traces).
 
-    ``config``: a ``ScoreConfig`` (required if the row has no ``config_json``); its hash must equal the
-    row's ``config_hash``.  ``save_traces``: None (no traces), True (return them) or a path (also saved
+    ``config``: a ``ScoreConfig`` (required if the row has no ``config_json``); its ``metric_hash`` must equal the
+    row's (objective settings may differ).  ``save_traces``: None (no traces), True (return them) or a path (also saved
     as .npz).  ``traces`` is a dict with ``t`` (ms), ``y`` (state x time: V, w, [kappa]) and
     ``analysis_start`` (index of the first analysed sample), or None.
     """
@@ -177,8 +224,10 @@ def rerun(row, save_traces=None, config=None):
         if not row.get("config_json"):
             raise ValueError("row has no config_json; pass config=")
         config = config_from_json(row["config_json"])
-    if "config_hash" in row and config.hash() != row["config_hash"]:
-        raise ValueError(f"config hash {config.hash()} != row's {row['config_hash']}")
+    if row.get("metric_hash") and config.metric_hash() != row["metric_hash"]:
+        raise ValueError(f"metric hash {config.metric_hash()} != row's {row['metric_hash']}")
+    if row.get("git_commit") and row["git_commit"] != git_commit():
+        warnings.warn(f"row was produced at {row['git_commit']}, code is at {git_commit()}; results may differ")
     params = row_to_params(row)
     ic, ic_seed = row["ic"], int(float(row["ic_seed"]))
     new, sol = _run(params, row["command"], ic, ic_seed, config, embed_config="config_json" in row,
@@ -209,32 +258,79 @@ def metrics_equal(a, b):
 
 # ----------------------------------------------------------------------------- objective terms
 
+def as_float(v):
+    """float from numbers, numpy scalars and numeric strings ('' / None / junk -> NaN)."""
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def as_flag(v):
+    """bool from bool, np.bool_, numbers and the strings 'True'/'False'/'1'/'0' (None / '' / junk -> False)."""
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "1", "1.0")
+    try:
+        return bool(v) if v is not None and not (isinstance(v, float) and np.isnan(v)) else False
+    except (TypeError, ValueError):
+        return False
+
+
+def ui_term(rec, command, config):
+    """The UI term of J (NaN = undefined, a failure).  Always <= ``ui_cap``.
+
+    Works from ``ui_raw`` (the ungated UI; falls back to ``ui`` for old rows) and P/A, so a stored row can be
+    re-scored under any ``ui_gate``:
+      'in_band'      P/A inside the command's band: min(UI, cap); outside: 0 (no term)
+      'abs_pa_floor' |P/A| >= ui_pa_floor: min(UI, cap); otherwise 0
+      'always'       min(UI, cap) everywhere
+      'max_outside'  inside the band min(UI, cap), outside the band exactly cap (never below the in-band
+                     values, so no upward jump at the band edge)
+      'off'          0 (UI is recorded, not scored)
+    """
+    gate = config.ui_gate
+    if gate == "off":
+        return 0.0
+    ui = as_float(rec.get("ui_raw"))
+    if not np.isfinite(ui):
+        ui = as_float(rec.get("ui"))
+    pa = as_float(rec.get("pa_cycles"))
+    inside = bool(np.isfinite(pa) and band_distance(pa, config.pa_bands[command]) == 0.0)
+    if gate == "max_outside":
+        if not inside and np.isfinite(pa):
+            return float(config.ui_cap)
+    elif gate == "in_band" and not inside:
+        return 0.0
+    elif gate == "abs_pa_floor" and not (np.isfinite(pa) and abs(pa) >= config.ui_pa_floor):
+        return 0.0
+    return min(ui, config.ui_cap) if np.isfinite(ui) else np.nan
+
+
 def command_terms(rec, command, config=None):
-    """The five J_c terms (unweighted) from a score row; NaN where undefined (a closed UI gate gives 0)."""
+    """The five J_c terms (unweighted) from a score row (flags/numbers may be CSV strings); NaN = undefined."""
     config = ScoreConfig() if config is None else config
-
-    def g(k):
-        v = rec.get(k, np.nan)
-        return np.nan if v is None else v
-
-    pa, f = g("pa_cycles"), g("frequency_hz")
+    pa, f = as_float(rec.get("pa_cycles")), as_float(rec.get("frequency_hz"))
     return {
         "pa": band_distance(pa, config.pa_bands[command]) if np.isfinite(pa) else np.nan,
-        "dv_phase": g("mean_abs_dv_phase_dev"),
+        "dv_phase": as_float(rec.get("mean_abs_dv_phase_dev")),
         "freq": band_distance(f, config.freq_band) if np.isfinite(f) else np.nan,
-        "linearity": 1.0 - g("linearity_r2"),
-        "ui": 0.0 if rec.get("ui_gated_out") is True else g("ui"),
+        "linearity": 1.0 - as_float(rec.get("linearity_r2")),
+        "ui": ui_term(rec, command, config),
     }
 
 
 def failure_reason(rec, terms):
     if rec.get("status") != "ok":
         return rec.get("status")
+    if as_flag(rec.get("too_few_cycles")):
+        return "too_few_cycles"
     if rec.get("classification") != "rhythm":
         return f"no_rhythm:{rec.get('classification')}"
-    if rec.get("harmonic_flag"):
+    if as_flag(rec.get("alternation_flag")):
+        return "alternation_lost"
+    if as_flag(rec.get("harmonic_flag")):
         return "harmonic_flag"
-    if rec.get("unwrap_flag"):
+    if as_flag(rec.get("unwrap_flag")):
         return "unwrap_flag"
     bad = [k for k, v in terms.items() if not np.isfinite(v)]
     return f"undefined:{'+'.join(bad)}" if bad else ""
@@ -289,7 +385,7 @@ def score_ensemble(params, command, ics, config=None):
     rows = [e["record"] for e in ev]
     J = np.array([e["J"] for e in ev])
     w = int(np.argmax(J))
-    summary = {"command": command, "config_hash": config.hash(), "n_ic": len(rows),
+    summary = {"command": command, "metric_hash": config.metric_hash(), "objective_hash": config.objective_hash(), "n_ic": len(rows),
                "n_failed": int(sum(bool(e["failed"]) for e in ev)),
                "ic_worst": f"{rows[w]['ic']}:{rows[w]['ic_seed']}"}
     summary.update({k: rows[0][k] for k in PARAM_COLUMNS})

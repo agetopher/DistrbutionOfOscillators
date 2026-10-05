@@ -55,8 +55,10 @@ PERTURB_MV = 1e-6
 
 
 def parse_ic(ic, ic_seed=0):
-    """(name, seed): 'rest' | 'rand' | 'perturb' with a seed; the legacy string 'randK' means ('rand', K)."""
-    if ic in ("rest", "rand", "perturb"):
+    """Canonical (name, seed): 'rest' (seed 0) | 'rand' | 'perturb' with a seed; 'randK' means ('rand', K)."""
+    if ic == "rest":
+        return "rest", 0  # the seed is ignored: one canonical identity for the exact rest state
+    if ic in ("rand", "perturb"):
         return ic, int(ic_seed)
     if isinstance(ic, str) and ic.startswith("rand") and ic[4:].isdigit():
         return "rand", int(ic[4:])

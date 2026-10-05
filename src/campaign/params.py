@@ -62,12 +62,30 @@ def parse_gap_key(key):
     return boundary, a, b
 
 
+def canonical_gap_key(key):
+    """Canonical spelling of a valid key ('00-9' -> '0-9', ' 2:3-3' -> '2:3-3'); invalid keys are returned unchanged."""
+    try:
+        boundary, a, b = parse_gap_key(key)
+    except ValueError:
+        return key
+    return f"{a}-{b}" if boundary is None else f"{boundary}:{a}-{b}"
+
+
 def parse_gap_weights(gw):
-    """dict / ((key, w), ...) / 'k=w;k=w' string -> sorted tuple of (key, float)."""
+    """dict / ((key, w), ...) / 'k=w;k=w' string -> sorted tuple of (canonical key, float).
+
+    Keys are canonicalised (no leading zeros or blanks); two spellings of the same key raise ValueError.
+    """
     if isinstance(gw, str):
         gw = dict(item.split("=") for item in gw.split(";") if item)
     items = gw.items() if hasattr(gw, "items") else gw
-    return tuple(sorted((str(k), float(v)) for k, v in items))
+    out = {}
+    for k, v in items:
+        key = canonical_gap_key(str(k).strip())
+        if key in out:
+            raise ValueError(f"duplicate gap_weights key {key!r}")
+        out[key] = float(v)
+    return tuple(sorted(out.items()))
 
 
 def format_gap_weights(gw):

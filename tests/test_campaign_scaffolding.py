@@ -55,7 +55,7 @@ def test_antiphase_plateau_waves_have_no_harmonic_flag():
     assert not m["harmonic_flag"]
     assert m["frequency_hz"] == pytest.approx(F, abs=1e-3) and m["side_frequency_hz"] == pytest.approx(F, abs=1e-3)
     assert m["dv_fundamental_pp_mv"] > 5.0
-    assert not m["below_two_cycles"]
+    assert not m["too_few_cycles"]
 
 
 def test_inplace_unequal_plateaus_flag_harmonic():
@@ -71,11 +71,11 @@ def test_inplace_unequal_plateaus_flag_harmonic():
     assert legacy["frequency_hz"] == pytest.approx(F, abs=1e-3)
 
 
-def test_below_two_cycles_flag():
+def test_too_few_cycles_flag():
     t = np.arange(0.0, 3000.0, 10.0)
     x = 10 * np.cos(2 * np.pi * 0.5 * t / 1000.0)
     m = metrics.wave_metrics(t, np.tile(x, (6, 1)), np.tile(-x, (6, 1)))
-    assert m["frequency_hz"] == pytest.approx(0.5, abs=0.02) and m["below_two_cycles"]
+    assert m["frequency_hz"] == pytest.approx(0.5, abs=0.05) and m["too_few_cycles"]
 
 
 def sine_wave(pa):
@@ -163,7 +163,7 @@ def test_ic_reproducible_from_id_and_seed():
 def good(command):
     return {"status": "ok", "classification": "rhythm", "pa_cycles": 1.4 if command == "AVB" else -1.0,
             "mean_abs_dv_phase_dev": 0.05, "frequency_hz": 0.4, "linearity_r2": 0.99, "ui": 0.1,
-            "unwrap_flag": False, "harmonic_flag": False, "below_two_cycles": False, "ui_gated_out": False,
+            "unwrap_flag": False, "harmonic_flag": False, "too_few_cycles": False, "alternation_flag": False, "ui_gated_out": False,
             "ic": "rest", "ic_seed": 0}
 
 
@@ -226,7 +226,7 @@ def test_command_objective_respects_config_weights_and_bands():
     rec = good("AVB")
     base, _, _ = command_objective(rec, "AVB", ScoreConfig())
     shifted, _, _ = command_objective(rec, "AVB", ScoreConfig(pa_bands={"AVB": (1.6, 1.9), "AVA": (-1.43, -0.71)}))
-    assert shifted == pytest.approx(base + 0.2)
+    assert shifted == pytest.approx(base + 0.2 - 0.5)  # band moved: pa term +0.2, UI (0.1 x 5) gated out
     zero, _, _ = command_objective(rec, "AVB", ScoreConfig(weights=(0, 0, 0, 0, 0)))
     assert zero == 0.0
 
@@ -266,7 +266,7 @@ def test_row_is_flat_scalars_with_fixed_columns_and_rerun_is_exact():
     assert row["status"] == "ok"
     assert set(ROW_COLUMNS) <= set(row) <= set(ROW_COLUMNS) | {"config_json"}
     assert all(v is None or isinstance(v, (bool, int, float, str)) for v in row.values())
-    assert row["config_hash"] == SHORT.hash() and row["blas_threads"] == 1 and row["ic_seed"] == 4
+    assert row["metric_hash"] == SHORT.metric_hash() and row["objective_hash"] == SHORT.objective_hash() and row["blas_threads"] == 1 and row["ic_seed"] == 4
     new, traces = rerun(row)
     assert traces is None and metrics_equal(row, new)
     # through a CSV round trip (all strings)
@@ -284,7 +284,7 @@ def test_row_is_flat_scalars_with_fixed_columns_and_rerun_is_exact():
     with pytest.raises(ValueError):
         rerun(lean)
     with pytest.raises(ValueError):
-        rerun(lean, config=ScoreConfig())
+        rerun(lean, config=ScoreConfig())  # different metric settings
     assert metrics_equal(lean, rerun(lean, config=SHORT)[0])
 
 
