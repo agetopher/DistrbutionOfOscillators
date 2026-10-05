@@ -57,8 +57,18 @@ def reduced_rest_state():
     return np.concatenate([V_init.copy(), np.zeros(settings.numCells)])
 
 
-def rhs_vw(state, current):
-    """Reduced full-network dynamics with inert synaptic fatigue omitted."""
+def muscle_indices():
+    """Return the indices of all dorsal and ventral muscle cells (classes 8-9)."""
+    return np.flatnonzero(classes >= 8)
+
+
+def rhs_vw(state, current, recovery_free_indices=None, passive_indices=None):
+    """Reduced full-network dynamics with inert synaptic fatigue omitted.
+
+    Cells in ``recovery_free_indices`` have no recovery variable: ``w`` is held
+    at its initial value (zero at rest). Cells in ``passive_indices`` are
+    purely passive: g_leak (L - V) replaces g f(V) - w, and w stays fixed.
+    """
     N = settings.numCells
     V = state[:N]
     w = state[N:]
@@ -67,10 +77,16 @@ def rhs_vw(state, current):
     I_inh = settings.G_syni * (settings.I_conn @ pre) * (V - settings.E_syni)
     Vdiff = V[:, None] - V[None, :]
     I_gap = settings.G_gap * (settings.GJ_conn * Vdiff).sum(axis=1)
-    dV = (
-        settings.g * f_vec(V) - w - I_exc - I_inh - I_gap + current
-    ) / settings.C
+    intrinsic = settings.g * f_vec(V) - w
+    if passive_indices is not None:
+        p = np.asarray(passive_indices, dtype=int)
+        intrinsic[p] = passive_leak_conductance() * (settings.L - V[p])
+    dV = (intrinsic - I_exc - I_inh - I_gap + current) / settings.C
     dw = (w_inf_vec(V) - w) / settings.tau_w
+    if passive_indices is not None:
+        dw[p] = 0.0
+    if recovery_free_indices is not None:
+        dw[np.asarray(recovery_free_indices, dtype=int)] = 0.0
     return np.concatenate([dV, dw])
 
 

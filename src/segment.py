@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 import settings
-from functions import f_vec, sf_vec, w_inf_vec
+from functions import f_vec, passive_leak_conductance, sf_vec, w_inf_vec
 
 
 N_CELLS = 17
@@ -75,6 +75,11 @@ def reduced_rest_state():
     return np.concatenate(
         [np.full(N_CELLS, settings.L), np.zeros(N_CELLS)]
     )
+
+
+def muscle_indices():
+    """Return the indices of the dorsal and ventral muscle cells (classes 8-9)."""
+    return tuple(int(i) for i in np.flatnonzero(CLASSES >= 8))
 
 
 def _active_mask(ablated_indices=None):
@@ -153,11 +158,16 @@ def rhs_full(
     voltage_multipliers=None,
     presynaptic_multipliers=None,
     incoming_disconnected_indices=None,
+    recovery_free_indices=None,
+    passive_indices=None,
 ):
     """Right-hand side for ``state=[V, SF, w]``.
 
     Synaptic fatigue evolves but is currently not multiplied into the
     presynaptic signal, matching the established network model.
+    Cells in ``recovery_free_indices`` have no recovery variable: ``w`` is held
+    at its initial value (zero at rest), so they keep the bistable current.
+    Cells in ``passive_indices`` are purely passive (leak only, no ``w``).
     """
     del t
     voltage = state[:N_CELLS]
@@ -178,9 +188,16 @@ def rhs_full(
         incoming_disconnected_indices,
     )
 
+    intrinsic = settings.g * f_vec(voltage) - recovery
+    passive = ~_active_mask(passive_indices)
+    if passive.any():
+        intrinsic = np.where(
+            passive,
+            passive_leak_conductance() * (settings.L - voltage),
+            intrinsic,
+        )
     voltage_dot = (
-        settings.g * f_vec(voltage)
-        - recovery
+        intrinsic
         - excitatory
         - inhibitory
         - gap
@@ -191,6 +208,8 @@ def rhs_full(
     voltage_dot[~active] = 0.0
     fatigue_dot[~active] = 0.0
     recovery_dot[~active] = 0.0
+    recovery_dot[~_active_mask(recovery_free_indices)] = 0.0
+    recovery_dot[passive] = 0.0
     return np.concatenate([voltage_dot, fatigue_dot, recovery_dot])
 
 
@@ -201,8 +220,17 @@ def rhs_vw(
     voltage_multipliers=None,
     presynaptic_multipliers=None,
     incoming_disconnected_indices=None,
+    recovery_free_indices=None,
+    passive_indices=None,
 ):
-    """Right-hand side for the reduced ``state=[V, w]`` system."""
+    """Right-hand side for the reduced ``state=[V, w]`` system.
+
+    Cells in ``recovery_free_indices`` have ``w`` held at its initial value
+    (zero at rest), i.e. no recovery variable.
+    Cells in ``passive_indices`` are purely passive: C dV/dt = g_leak (L - V)
+    - synaptic - gap + current, with no bistable current and no recovery
+    (their ``w`` stays at its initial value and does not enter).
+    """
     voltage = state[:N_CELLS]
     recovery = state[N_CELLS:]
 
@@ -220,9 +248,16 @@ def rhs_vw(
         incoming_disconnected_indices,
     )
 
+    intrinsic = settings.g * f_vec(voltage) - recovery
+    passive = ~_active_mask(passive_indices)
+    if passive.any():
+        intrinsic = np.where(
+            passive,
+            passive_leak_conductance() * (settings.L - voltage),
+            intrinsic,
+        )
     voltage_dot = (
-        settings.g * f_vec(voltage)
-        - recovery
+        intrinsic
         - excitatory
         - inhibitory
         - gap
@@ -231,4 +266,6 @@ def rhs_vw(
     recovery_dot = (w_inf_vec(voltage) - recovery) / settings.tau_w
     voltage_dot[~active] = 0.0
     recovery_dot[~active] = 0.0
+    recovery_dot[~_active_mask(recovery_free_indices)] = 0.0
+    recovery_dot[passive] = 0.0
     return np.concatenate([voltage_dot, recovery_dot])

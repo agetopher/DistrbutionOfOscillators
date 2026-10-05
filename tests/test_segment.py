@@ -44,3 +44,20 @@ def test_full_and_reduced_segment_dynamics_agree_when_fatigue_is_inert():
         full_derivative[2 * segment.N_CELLS :],
         reduced_derivative[segment.N_CELLS :],
     )
+
+
+def test_recovery_free_muscles_keep_zero_recovery_and_leave_neurons_unchanged():
+    current = segment.drive_vector(IAVA=3.0)
+    muscles = segment.muscle_indices()
+    assert set(segment.CLASSES[list(muscles)]) == {8, 9}
+
+    state = segment.reduced_rest_state()
+    state[segment.N_CELLS + np.arange(segment.N_CELLS)] = 5.0  # nonzero w everywhere
+    control = segment.rhs_vw(state, current)
+    free = segment.rhs_vw(state, current, recovery_free_indices=muscles)
+
+    w_dot = free[segment.N_CELLS:]
+    assert np.all(w_dot[list(muscles)] == 0.0)
+    assert np.any(control[segment.N_CELLS:][list(muscles)] != 0.0)
+    neurons = np.setdiff1d(np.arange(segment.N_CELLS), muscles)
+    np.testing.assert_array_equal(w_dot[neurons], control[segment.N_CELLS:][neurons])
