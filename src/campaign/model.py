@@ -51,20 +51,39 @@ def make_rhs(setup):
     return rhs
 
 
-def initial_state(setup, ic="rest"):
-    """'rest' = exact scalar rest; 'randK' = uniform voltages in [L, H] from seed K (as the 10/5 scripts)."""
+PERTURB_MV = 1e-6
+
+
+def parse_ic(ic, ic_seed=0):
+    """(name, seed): 'rest' | 'rand' | 'perturb' with a seed; the legacy string 'randK' means ('rand', K)."""
+    if ic in ("rest", "rand", "perturb"):
+        return ic, int(ic_seed)
+    if isinstance(ic, str) and ic.startswith("rand") and ic[4:].isdigit():
+        return "rand", int(ic[4:])
+    raise ValueError(f"unknown ic {ic!r}")
+
+
+def initial_state(setup, ic="rest", ic_seed=0, perturb_mv=PERTURB_MV):
+    """Initial state, reproducible from (ic, ic_seed).
+
+    'rest' = exact scalar rest (seed unused); 'rand' = voltages uniform in [L, H] from
+    ``default_rng(ic_seed)`` (as the 10/5 scripts, 'randK' == ('rand', K)); 'perturb' = rest voltages
+    plus uniform(-1, 1) * ``perturb_mv`` from ``default_rng(ic_seed)``.
+    """
+    name, seed = parse_ic(ic, ic_seed)
     x = exact_rest_state()
-    if ic != "rest":
-        if not ic.startswith("rand"):
-            raise ValueError(f"unknown ic {ic!r}")
-        rng = np.random.default_rng(int(ic[4:]))
+    if name == "rand":
+        rng = np.random.default_rng(seed)
         x[: network.N_CELLS] = rng.uniform(settings.DEFAULTS["L"], settings.DEFAULTS["H"], network.N_CELLS)
+    elif name == "perturb":
+        rng = np.random.default_rng(seed)
+        x[: network.N_CELLS] += perturb_mv * rng.uniform(-1.0, 1.0, network.N_CELLS)
     if setup.proprio_matrix is not None:
         x = np.concatenate([x, np.zeros(setup.proprio_matrix.shape[1])])
     return x
 
 
-def simulate(setup, ic="rest", duration_ms=DURATION_MS, sample_ms=SAMPLE_MS, fast=False):
+def simulate(setup, ic="rest", duration_ms=DURATION_MS, sample_ms=SAMPLE_MS, fast=False, ic_seed=0):
     """Integrate one run (BDF, rtol 1e-6, atol 1e-8, max step 2.5 ms).  Returns the ``solve_ivp`` solution.
 
     ``fast=False`` (default): ``network.rhs_vw`` with scipy's finite-difference Jacobian, the exact
@@ -78,7 +97,7 @@ def simulate(setup, ic="rest", duration_ms=DURATION_MS, sample_ms=SAMPLE_MS, fas
             fun, jac = system.rhs, system.jac
         else:
             fun, jac = make_rhs(setup), None
-        return solve_ivp(fun, (0.0, duration_ms), initial_state(setup, ic), method="BDF", t_eval=t,
+        return solve_ivp(fun, (0.0, duration_ms), initial_state(setup, ic, ic_seed), method="BDF", t_eval=t,
                          max_step=MAX_STEP_MS, rtol=RTOL, atol=ATOL, jac=jac)
 
 

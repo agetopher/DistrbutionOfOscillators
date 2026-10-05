@@ -4,7 +4,14 @@ Built on ``graded_metrics`` (fundamental phasors), with the same choices as the 
 scripts so the numbers are comparable:
 
 frequency_hz
-    ``segment_phase_profile(t, dorsal)``: fundamental of the first usable dorsal muscle trace.
+    Default rule ('dv'): fundamental of the first segment's D-V signal with a usable rhythm, searched
+    in [f_min_hz, 3 Hz].  Legacy rule (``ScoreConfig.frequency_rule == 'legacy'``, the 10/5 scripts):
+    fundamental of the first usable dorsal muscle trace.
+side_frequency_hz
+    Fundamental of the first usable dorsal (then ventral) muscle trace; a check only.
+harmonic_flag
+    |frequency_hz / side_frequency_hz - 2| <= harmonic_tolerance: alternation lost, D-V shows the
+    second harmonic.  below_two_cycles: fewer than two periods fit in the analysis window.
 pa_cycles (P/A)
     Signed body phase span of the per-segment D-V signal (dorsal - ventral mean muscle V) at that
     frequency: lag of segment 5 behind segment 0 in cycles, steps wrapped to (-0.5, 0.5] and summed.
@@ -26,8 +33,12 @@ cycle_cv, n_cycles
     >= 0.5 mV); CV = s.d./mean of the inter-peak intervals; n_cycles = number of peaks.
     CV NaN with fewer than 3 peaks.
 classification
-    'rhythm' if max neuron fundamental p-p >= 5 mV and dv_fundamental_pp_mv >= 5 mV (design note);
+    Default: 'rhythm' if frequency_hz is finite, >= f_min_hz and dv_fundamental_pp_mv >= rhythm_pp_mv;
     otherwise 'latched' if any neuron's mean V is above the threshold T (tonic plateau), else 'silent'.
+    Legacy rule: 'rhythm' needs also a neuron fundamental p-p >= 5 mV at the neuron reference frequency.
+ui gating
+    ``ui`` is NaN (and ``ui_gated_out`` True) when the command's gate fails: ui_gate 'in_band' = P/A
+    inside the command's band, 'abs_pa_floor' = |P/A| >= ui_pa_floor, 'always' = never gated.
 """
 
 import numpy as np
@@ -38,23 +49,59 @@ import network
 import settings
 from wave_tools import muscle_traces
 
+from .config import ScoreConfig
+
 RHYTHM_PP_MV = 5.0
 UNWRAP_LIMIT = 0.4
 CYCLE_PROMINENCE_FRACTION = 0.5
 
 
-def wave_metrics(time, dorsal, ventral, frequency_hz=None):
-    """Metrics from per-segment dorsal and ventral muscle traces (segments x time, segment 0 = head)."""
+def band_distance(x, band):
+    lo, hi = band
+    return float(max(lo - x, 0.0, x - hi))
+
+
+def ui_gate_open(pa, command, config):
+    """True if UI should be computed for this P/A under ``config.ui_gate`` (see module doc)."""
+    if config.ui_gate == "always":
+        return True
+    if not np.isfinite(pa):
+        return False
+    if config.ui_gate == "abs_pa_floor":
+        return abs(pa) >= config.ui_pa_floor
+    if command is None:
+        raise ValueError("ui_gate='in_band' needs the command")
+    return band_distance(pa, config.pa_bands[command]) == 0.0
+
+
+def wave_metrics(time, dorsal, ventral, config=None, command=None, frequency_hz=None):
+    """Metrics from per-segment dorsal and ventral muscle traces (segments x time, segment 0 = head).
+
+    ``command`` is only needed for ``ui_gate='in_band'``; with ``command=None`` and that gate, UI is
+    left ungated.
+    """
+    config = ScoreConfig() if config is None else config
     dorsal, ventral = np.atleast_2d(dorsal), np.atleast_2d(ventral)
     n = dorsal.shape[0]
-    f = gm.segment_phase_profile(time, dorsal)["frequency_hz"] if frequency_hz is None else frequency_hz
     dv = dorsal - ventral
+    side = gm.reference_frequency(time, list(dorsal) + list(ventral), f_min=config.f_min_hz)
+    if frequency_hz is not None:
+        f = frequency_hz
+    elif config.frequency_rule == "legacy":
+        f = gm.reference_frequency(time, list(dorsal), f_min=config.f_min_hz)
+    else:
+        f = gm.reference_frequency(time, list(dv), f_min=config.f_min_hz)
+    window_s = (float(time[-1]) - float(time[0])) / 1000.0
     nan_n = np.full(n, np.nan)
     out = {
-        "frequency_hz": float(f), "pa_cycles": np.nan, "linearity_r2": np.nan, "ui": np.nan,
+        "frequency_hz": float(f), "side_frequency_hz": float(side), "pa_cycles": np.nan,
+        "linearity_r2": np.nan, "ui": np.nan, "ui_gated_out": False,
         "phase_steps_cycles": np.full(n - 1, np.nan), "unwrap_flag": False,
         "dv_phase_per_segment": nan_n, "mean_abs_dv_phase_dev": np.nan,
         "dv_fundamental_pp_mv": 0.0, "dv_peak_to_peak_mv": float(np.mean(np.ptp(dv, axis=1))),
+        "harmonic_flag": bool(np.isfinite(f) and np.isfinite(side)
+                              and abs(f / side - 2.0) <= config.harmonic_tolerance),
+        "below_two_cycles": bool(np.isfinite(f) and f * window_s < 2.0),
     }
     out.update(cycle_metrics(time, dv[0]))
     if not np.isfinite(f):
@@ -62,10 +109,13 @@ def wave_metrics(time, dorsal, ventral, frequency_hz=None):
     prof = gm.segment_phase_profile(time, dv, f)
     steps = np.diff(prof["lags_cycles"])
     phases = np.array([gm.dv_phase(time, dorsal[s], ventral[s], f)[0] for s in range(n)])
+    ui = undulatory_index(steps)
+    gated_out = not ui_gate_open(prof["span_cycles"], command, config) if (
+        command is not None or config.ui_gate != "in_band") else False
     out.update({
         "pa_cycles": prof["span_cycles"], "linearity_r2": prof["linearity_r2"],
-        "phase_steps_cycles": steps, "ui": undulatory_index(steps),
-        "unwrap_flag": bool(np.any(np.abs(steps) > UNWRAP_LIMIT)),
+        "phase_steps_cycles": steps, "ui": np.nan if gated_out else ui, "ui_gated_out": bool(gated_out),
+        "unwrap_flag": bool(np.any(np.abs(steps) > config.unwrap_limit)),
         "dv_phase_per_segment": phases,
         "mean_abs_dv_phase_dev": float(np.mean(np.abs(phases - 0.5))) if np.all(np.isfinite(phases)) else np.nan,
         "dv_fundamental_pp_mv": float(np.mean([gm.swing_metrics(time, x, f)["fundamental_pp_mv"] for x in dv])),
@@ -92,15 +142,16 @@ def cycle_metrics(time, trace):
     return {"cycle_cv": cv, "n_cycles": int(peaks.size)}
 
 
-def classify(time, neuron_voltage, dv_fundamental_pp_mv, threshold_mv=None):
-    """('rhythm' | 'latched' | 'silent', details) from neuron traces and the D-V output."""
+def classify(time, neuron_voltage, dv_fundamental_pp_mv, threshold_mv=None, rhythm_pp_mv=RHYTHM_PP_MV,
+             f_min_hz=gm.F_MIN_HZ):
+    """Legacy 10/5 label ('rhythm' | 'latched' | 'silent', details) from neuron traces and the D-V output."""
     neuron_voltage = np.atleast_2d(neuron_voltage)
     threshold_mv = settings.DEFAULTS["T"] if threshold_mv is None else threshold_mv
-    nf = gm.reference_frequency(time, list(neuron_voltage))
+    nf = gm.reference_frequency(time, list(neuron_voltage), f_min=f_min_hz)
     fund = [gm.swing_metrics(time, tr, nf)["fundamental_pp_mv"] for tr in neuron_voltage] if np.isfinite(nf) else [0.0]
     max_fund = float(np.max(fund))
     above = float(np.mean(neuron_voltage.mean(axis=1) > threshold_mv))
-    if np.isfinite(nf) and max_fund >= RHYTHM_PP_MV and dv_fundamental_pp_mv >= RHYTHM_PP_MV:
+    if np.isfinite(nf) and max_fund >= rhythm_pp_mv and dv_fundamental_pp_mv >= rhythm_pp_mv:
         label = "rhythm"
     elif above > 0:
         label = "latched"
@@ -110,11 +161,26 @@ def classify(time, neuron_voltage, dv_fundamental_pp_mv, threshold_mv=None):
                    "fraction_neurons_mean_above_T": above}
 
 
-def run_metrics(time, voltage):
+def classify_dv(neuron_voltage, frequency_hz, dv_fundamental_pp_mv, config, threshold_mv=None):
+    """Default label: rhythm = D-V fundamental swing >= rhythm_pp_mv at frequency_hz >= f_min_hz."""
+    threshold_mv = settings.DEFAULTS["T"] if threshold_mv is None else threshold_mv
+    if np.isfinite(frequency_hz) and frequency_hz >= config.f_min_hz and dv_fundamental_pp_mv >= config.rhythm_pp_mv:
+        return "rhythm"
+    above = float(np.mean(np.atleast_2d(neuron_voltage).mean(axis=1) > threshold_mv))
+    return "latched" if above > 0 else "silent"
+
+
+def run_metrics(time, voltage, config=None, command=None):
     """All metrics from post-transient whole-network voltages (cells x time); time starts at 0."""
+    config = ScoreConfig() if config is None else config
     _, _, dorsal, ventral = muscle_traces(voltage)
-    out = wave_metrics(time, dorsal, ventral)
-    label, details = classify(time, voltage[network.classes <= 7], out["dv_fundamental_pp_mv"])
-    out.update(details)
+    out = wave_metrics(time, dorsal, ventral, config=config, command=command)
+    neurons = voltage[network.classes <= 7]
+    if config.frequency_rule == "legacy":
+        label, details = classify(time, neurons, out["dv_fundamental_pp_mv"], rhythm_pp_mv=config.rhythm_pp_mv,
+                                  f_min_hz=config.f_min_hz)
+        out.update(details)
+    else:
+        label = classify_dv(neurons, out["frequency_hz"], out["dv_fundamental_pp_mv"], config)
     out["classification"] = label
     return out

@@ -133,10 +133,10 @@ def swing_metrics(time, trace, frequency_hz):
     }
 
 
-def reference_frequency(time, signals, min_pp_mv=MIN_PP_MV):
+def reference_frequency(time, signals, min_pp_mv=MIN_PP_MV, f_min=F_MIN_HZ):
     """Frequency from the first signal (e.g. dorsal, then ventral) with a usable rhythm."""
     for signal in signals:
-        f = fundamental_frequency(time, signal, min_pp_mv=min_pp_mv)
+        f = fundamental_frequency(time, signal, f_min=f_min, min_pp_mv=min_pp_mv)
         if np.isfinite(f):
             return f
     return np.nan

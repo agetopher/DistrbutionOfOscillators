@@ -10,6 +10,11 @@ pairs are (cell in s, cell in s+1), all symmetric):
     (3 DB, 3 DB)   w_DBDB       (8 VB, 3 DB)   w_VBDB
     (4 DD, 4 DD), (6 VD, 5 VD), (8 VB, 7 VB)   no motif weight (G_gap_inter only)
 
+Every inter-segment gap pair has a weight.  ``gap_weights`` is a sparse per-pair dict (default empty =
+all 1.0) with keys ``"a-b"`` (local cell a in segment s, local cell b in s+1, all five boundaries) or
+``"s:a-b"`` (boundary s -> s+1 only), for the seven pairs listed in ``INTER_PAIRS``.  The four named
+weights above stay and multiply the matching ``gap_weights`` entries.
+
 Effective gap conductance of an edge: G_gap_intra inside a segment, G_gap_inter * w_motif
 between segments.  ``apply`` never touches module globals; ``model.configured`` installs the
 result for the duration of one run and restores the previous values.
@@ -38,7 +43,35 @@ MOTIFS = {
     "w_VBDB": (8, 3),
 }
 
+# every inter-segment gap pair (local pre in s, local post in s+1), identical at the five boundaries
+INTER_PAIRS = ((0, 9), (1, 10), (3, 3), (4, 4), (6, 5), (8, 3), (8, 7))
+
 _D = settings.DEFAULTS
+
+
+def parse_gap_key(key):
+    """'a-b' or 's:a-b' -> (boundary or None, a, b); ValueError if malformed or not an inter-segment pair."""
+    try:
+        head, _, tail = key.rpartition(":")
+        boundary = int(head) if head else None
+        a, b = (int(x) for x in tail.split("-"))
+    except (ValueError, AttributeError) as exc:
+        raise ValueError(f"bad gap_weights key {key!r} (use 'a-b' or 's:a-b')") from exc
+    if (a, b) not in INTER_PAIRS or (boundary is not None and not 0 <= boundary < N_SEG - 1):
+        raise ValueError(f"gap_weights key {key!r} is not an inter-segment gap pair {INTER_PAIRS}")
+    return boundary, a, b
+
+
+def parse_gap_weights(gw):
+    """dict / ((key, w), ...) / 'k=w;k=w' string -> sorted tuple of (key, float)."""
+    if isinstance(gw, str):
+        gw = dict(item.split("=") for item in gw.split(";") if item)
+    items = gw.items() if hasattr(gw, "items") else gw
+    return tuple(sorted((str(k), float(v)) for k, v in items))
+
+
+def format_gap_weights(gw):
+    return ";".join(f"{k}={v!r}" for k, v in gw)
 
 
 @dataclass(frozen=True)
@@ -61,10 +94,15 @@ class CampaignParams:
     tau_b: float = 100.0  # ms
     gating: bool = False
     placement: Tuple[str, ...] = field(default=ALL_CLASSES)  # classes that keep w
+    gap_weights: Tuple[Tuple[str, float], ...] = ()  # sparse per-pair inter-segment weights (see module doc)
+
+    def __post_init__(self):
+        object.__setattr__(self, "gap_weights", parse_gap_weights(self.gap_weights))
 
     def to_dict(self):
         d = asdict(self)
         d["placement"] = "+".join(self.placement)
+        d["gap_weights"] = format_gap_weights(self.gap_weights)
         return d
 
     def replace(self, **kw):
@@ -84,6 +122,13 @@ class CampaignParams:
             v = getattr(self, name)
             if not np.isfinite(v) or v <= 0:
                 out.append(f"{name}={v} must be finite and > 0")
+        for key, v in self.gap_weights:
+            try:
+                parse_gap_key(key)
+            except ValueError as exc:
+                out.append(str(exc))
+            if not np.isfinite(v) or v < 0:
+                out.append(f"gap_weights[{key}]={v} must be finite and >= 0")
         if not np.isfinite(self.drive_gradient):
             out.append("drive_gradient must be finite")
         bad = [c for c in self.placement if c not in ALL_CLASSES]
@@ -126,21 +171,34 @@ def segment_of():
     return np.arange(network.N_CELLS) // SEG
 
 
+def pair_weight(p, boundary, a, b):
+    """Weight of the inter-segment pair (a in ``boundary``, b in ``boundary + 1``)."""
+    w = 1.0
+    for name, ab in MOTIFS.items():
+        if ab == (a, b):
+            w *= getattr(p, name)
+    for key, v in p.gap_weights:
+        kb, ka, kb2 = parse_gap_key(key)
+        if (ka, kb2) == (a, b) and kb in (None, boundary):
+            w *= v
+    return w
+
+
 def gap_matrix(p):
     """Return (G_gap scalar, GJ_conn) whose product is the effective gap conductance matrix."""
     G = network.GJ_CONN
     seg = segment_of()
     inter = seg[:, None] != seg[None, :]
     weights = np.ones_like(G)
-    for name, (a, b) in MOTIFS.items():
-        for s in range(N_SEG - 1):
+    for s in range(N_SEG - 1):
+        for a, b in INTER_PAIRS:
             i, j = s * SEG + a, (s + 1) * SEG + b
-            weights[i, j] = weights[j, i] = getattr(p, name)
+            weights[i, j] = weights[j, i] = pair_weight(p, s, a, b)
     # Keep the scalar equal to G_gap_intra when possible so the default matrix is the raw file
     # bit-for-bit (G_gap = 0.03, GJ_conn = GJ_CONN).
     scale = p.G_gap_intra if p.G_gap_intra > 0 else 1.0
     eff = np.where(inter, p.G_gap_inter * weights, p.G_gap_intra) * G / scale
-    if p.G_gap_intra > 0 and p.G_gap_inter == p.G_gap_intra and all(getattr(p, m) == 1.0 for m in MOTIFS):
+    if p.G_gap_intra > 0 and p.G_gap_inter == p.G_gap_intra and np.all(weights == 1.0):
         eff = G.copy()
     return scale, eff
 
@@ -169,7 +227,7 @@ def proprio_matrices(p, command):
     if p.gating:
         g_b = g_b if command == "AVB" else 0.0
         g_a = g_a if command == "AVA" else 0.0
-    if p.g_B <= 0 and p.g_A <= 0:
+    if g_b <= 0 and g_a <= 0:  # effective gains (after gating): no kappa states at all
         return None, None
     c, seg = network.classes, segment_of()
     N = network.N_CELLS
