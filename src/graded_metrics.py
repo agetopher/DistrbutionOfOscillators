@@ -22,6 +22,11 @@ a harmonic (class-ablation AVB VD read 1.56 Hz for a 0.78 Hz rhythm).  Per-side 
 as secondary columns to say *why* the D-V signal changed (one side collapsed vs
 lost alternation).
 
+Note (campaign): ``src/campaign`` does NOT use the per-side frequency rule above.  Its default frequency is the
+fundamental of the D-V signal of the segment with the largest D-V swing, after linear detrending (the per-side
+fundamental is kept as ``side_frequency_hz`` and used only to flag a harmonic); the 10/5 dorsal rule is
+available as ``ScoreConfig(frequency_rule="legacy")``.
+
 Definitions (t in ms, voltages in mV, frequencies in Hz, phases in cycles)
 --------------------------------------------------------------------------
 fundamental phasor
