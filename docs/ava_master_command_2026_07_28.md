@@ -52,7 +52,7 @@ anterior→posterior, and AVA/backward should be posterior→anterior.
 ## Reproduce
 
 ```bash
-conda run -n simple-worm-scripts python experiments/ava_master_command.py
+conda run -n simple-worm-scripts python experiments/command_drive/ava_master_command.py
 ```
 
 Output: `media/network_ava_master_command.png`.

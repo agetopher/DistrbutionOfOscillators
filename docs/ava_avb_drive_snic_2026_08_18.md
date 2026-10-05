@@ -114,7 +114,7 @@ Run from the repository root:
 
 ```bash
 conda activate simple-worm-scripts
-python experiments/drive_snic.py
+python experiments/bifurcation_analysis/drive_snic.py
 ```
 
 Outputs:

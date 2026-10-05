@@ -96,7 +96,7 @@ Run:
 
 ```bash
 conda activate simple-worm-scripts
-python experiments/bifurcations.py
+python experiments/bifurcation_analysis/bifurcations.py
 ```
 
 with `MODE = 'k_syn'`. The generated figure is

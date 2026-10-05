@@ -23,7 +23,7 @@ The critical drives are approximately **IAVA = 1.68143 pA** and
 | [Drive-stability data](../../media/bifurcation_drive_stability_results.json) | Saved equilibrium branches, eigenvalues, envelopes, and frequencies |
 | [β-stability data](../../media/bifurcation_beta_stability_results.json) | Saved β sweep, eigenvalues, envelopes, and frequencies |
 | [Run manifest](../../media/casey_bifurcations_manifest.json) | Execution times, parameters, and SHA-256 hashes of the regenerated files |
-| [Analysis source](../../experiments/drive_snic.py) | Reproduces the focused onset diagrams |
+| [Analysis source](../../experiments/bifurcation_analysis/drive_snic.py) | Reproduces the focused onset diagrams |
 
 The muscle observable is `mean(dorsal V) - mean(ventral V)` in mV.
 These figures come from Python equilibrium searches, eigenvalue calculations,
@@ -69,11 +69,11 @@ Use `iava` or `iavb` for the continuation parameter, keeping the other at zero.
 ```bash
 conda env create -f environment.yml
 conda activate simple-worm-scripts
-python experiments/casey_bifurcations.py
+python experiments/bifurcation_analysis/casey_bifurcations.py
 pytest -q
 ```
 
-For the onset figures alone, run `python experiments/drive_snic.py --tau-w 400 --beta 1.03`.
+For the onset figures alone, run `python experiments/bifurcation_analysis/drive_snic.py --tau-w 400 --beta 1.03`.
 
 The [410 ms equilibrium figure](../../media/bifurcation_drive_snic_equilibrium_tau_w_410.png) and [410 ms periodic-onset figure](../../media/bifurcation_drive_snic_cycles_tau_w_410.png) use the same circuit with `tauw = 410`; they are
-separate from the canonical baseline. To reproduce that check, use `python experiments/drive_snic.py --tau-w 410 --beta 1.03`.
+separate from the canonical baseline. To reproduce that check, use `python experiments/bifurcation_analysis/drive_snic.py --tau-w 410 --beta 1.03`.

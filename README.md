@@ -39,13 +39,14 @@ DistrbutionOfOscillators/
 │   └── analysis.py       # Post-processing: oscillation_metric(), phase_difference()
 │
 ├── experiments/              # Runnable scientific analyses and figure generation
-│   ├── bifurcations.py       # Equilibrium continuation and stability analysis
-│   ├── nullclines.py         # Single-cell phase-plane analysis
-│   ├── single_neuron.py      # Single-neuron pulse experiment
-│   ├── single_segment.py     # One 17-cell segment
-│   ├── network_alternation.py
-│   ├── wave_direction.py
-│   └── sweep_*.py            # Parameter sweeps
+│   ├── circuit_buildup/      # Single neuron -> II -> EI -> EIG circuits and their sweeps
+│   ├── bifurcation_analysis/ # Continuation, SNIC evidence, nullclines, tau_w and k_syn studies
+│   ├── segment_studies/      # One 17-cell segment: command alternation, AS manipulations, diagram
+│   ├── activity_analysis/    # Activation rasters, cycle order, frequency locking
+│   ├── ablation/             # Single-cell, class, and whole-network ablations
+│   ├── whole_network/        # 102-cell alternation, wave direction, inter-segment coupling
+│   ├── command_drive/        # AVA master command and conductance sweeps
+│   └── smooth_models/        # Cubic/GELU and differentiable model comparisons
 │
 ├── tests/                    # Fast automated regression tests
 │   ├── test_analysis.py
@@ -150,18 +151,18 @@ repository root:
 
 ```bash
 conda activate simple-worm-scripts
-python experiments/two_neuron_ii.py       # mutual inhibition
-python experiments/three_neuron_eig.py    # three-neuron circuit
-python experiments/sweep_two_ii.py        # inhibitory-conductance sweep
-python experiments/sweep_two_ei.py        # excitation/inhibition/current sweep
-python experiments/bifurcations.py        # continuation and stability analysis
-python experiments/drive_snic.py           # focused AVA/AVB SNIC evidence figures
-python experiments/compare_k_syn.py       # meeting-ready k_syn comparison figures
-python experiments/wave_direction.py      # AVA/AVB wave-direction comparison
-python experiments/ava_master_command.py  # Meng AVA-master command dynamics
-python experiments/sweep_command_conductances.py  # Meng vs direct conductance sensitivity
-python experiments/sweep_command_conductances.py --k-syn 0.125
-python experiments/joint_conductance_orientation.py  # 5x5x5 global-conductance screen
+python experiments/circuit_buildup/two_neuron_ii.py       # mutual inhibition
+python experiments/circuit_buildup/three_neuron_eig.py    # three-neuron circuit
+python experiments/circuit_buildup/sweep_two_ii.py        # inhibitory-conductance sweep
+python experiments/circuit_buildup/sweep_two_ei.py        # excitation/inhibition/current sweep
+python experiments/bifurcation_analysis/bifurcations.py        # continuation and stability analysis
+python experiments/bifurcation_analysis/drive_snic.py           # focused AVA/AVB SNIC evidence figures
+python experiments/bifurcation_analysis/compare_k_syn.py       # meeting-ready k_syn comparison figures
+python experiments/whole_network/wave_direction.py      # AVA/AVB wave-direction comparison
+python experiments/command_drive/ava_master_command.py  # Meng AVA-master command dynamics
+python experiments/command_drive/sweep_command_conductances.py  # Meng vs direct conductance sensitivity
+python experiments/command_drive/sweep_command_conductances.py --k-syn 0.125
+python experiments/command_drive/joint_conductance_orientation.py  # 5x5x5 global-conductance screen
 python src/network.py                      # full 102-cell simulation
 ```
 

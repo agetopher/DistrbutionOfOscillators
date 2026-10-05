@@ -16,6 +16,19 @@ CLASS_NAMES = {
 }
 
 
+CLASS_COLORS = {
+    1: "#4c78a8",
+    2: "#72b7b2",
+    3: "#54a24b",
+    4: "#eeca3b",
+    5: "#f58518",
+    6: "#e45756",
+    7: "#b279a2",
+    8: "#1f77b4",
+    9: "#d62728",
+}
+
+
 def ordered_neuron_indices(classes, include_muscles=False):
     """Return cells in fixed biological class/index order.
 
@@ -28,11 +41,16 @@ def ordered_neuron_indices(classes, include_muscles=False):
 
 
 def neuron_labels(classes, indices=None):
-    """Return stable labels such as ``AS-0`` and ``VD-6`` for raster rows."""
+    """Return index-first labels such as ``0-AS`` and ``6-VD`` for raster rows.
+
+    The integer is the model's local cell index, not part of the biological
+    neuron name. Keeping it first avoids collisions with canonical C. elegans
+    names such as VA10 and VB8.
+    """
     classes = np.asarray(classes, dtype=int)
     if indices is None:
         indices = ordered_neuron_indices(classes)
-    return [f"{CLASS_NAMES[int(classes[i])]}-{int(i)}" for i in indices]
+    return [f"{int(i)}-{CLASS_NAMES[int(classes[i])]}" for i in indices]
 
 
 def threshold_crossings(
@@ -86,3 +104,85 @@ def threshold_crossings(
             )
             last_time = crossing_time
     return events
+
+
+def cycle_anchored_statistics(events, reference_peak_times, cell_indices):
+    """Summarize threshold events within peak-centered reference cycles.
+
+    Cycle boundaries lie halfway between consecutive reference peaks.  Event
+    phase runs from zero at the left boundary to one at the right boundary.
+    For cells with multiple crossings in one cycle, the first crossing defines
+    activation order while the full count is retained separately.
+    """
+    peaks = np.asarray(reference_peak_times, dtype=float)
+    cells = np.asarray(cell_indices, dtype=int)
+    if peaks.ndim != 1 or peaks.size < 3:
+        raise ValueError("reference_peak_times must contain at least three peaks")
+    if np.any(np.diff(peaks) <= 0.0):
+        raise ValueError("reference_peak_times must be strictly increasing")
+    if cells.ndim != 1 or np.unique(cells).size != cells.size:
+        raise ValueError("cell_indices must be a one-dimensional unique sequence")
+
+    boundaries = 0.5 * (peaks[:-1] + peaks[1:])
+    starts = boundaries[:-1]
+    stops = boundaries[1:]
+    periods = stops - starts
+    n_cycles = starts.size
+    cell_set = set(cells.tolist())
+    by_cycle = [{int(cell): [] for cell in cells} for _ in range(n_cycles)]
+
+    for event in events:
+        cell = int(event["cell_index"])
+        if cell not in cell_set:
+            continue
+        event_time = float(event["crossing_time_ms"])
+        cycle = int(np.searchsorted(stops, event_time, side="right"))
+        if cycle >= n_cycles or event_time < starts[cycle]:
+            continue
+        phase = (event_time - starts[cycle]) / periods[cycle]
+        by_cycle[cycle][cell].append(float(phase))
+
+    ranks = {int(cell): [] for cell in cells}
+    for cycle_events in by_cycle:
+        first = sorted(
+            (phases[0], cell)
+            for cell, phases in cycle_events.items()
+            if phases
+        )
+        for rank, (_, cell) in enumerate(first, start=1):
+            ranks[cell].append(rank)
+
+    summaries = []
+    for cell in cells:
+        cell = int(cell)
+        counts = np.asarray([len(cycle[cell]) for cycle in by_cycle], dtype=float)
+        first_phases = np.asarray(
+            [cycle[cell][0] for cycle in by_cycle if cycle[cell]],
+            dtype=float,
+        )
+        if first_phases.size:
+            angles = 2.0 * np.pi * first_phases
+            mean_vector = np.mean(np.exp(1j * angles))
+            mean_phase = float((np.angle(mean_vector) / (2.0 * np.pi)) % 1.0)
+            concentration = float(abs(mean_vector))
+            median_phase = float(np.median(first_phases))
+        else:
+            mean_phase = np.nan
+            concentration = np.nan
+            median_phase = np.nan
+        summaries.append(
+            {
+                "cell_index": cell,
+                "cycles_analyzed": int(n_cycles),
+                "cycles_active": int(np.count_nonzero(counts)),
+                "activation_probability": float(np.count_nonzero(counts) / n_cycles),
+                "events_per_cycle": float(np.mean(counts)),
+                "mean_first_phase": mean_phase,
+                "median_first_phase": median_phase,
+                "first_phase_concentration": concentration,
+                "mean_activation_rank": (
+                    float(np.mean(ranks[cell])) if ranks[cell] else np.nan
+                ),
+            }
+        )
+    return summaries

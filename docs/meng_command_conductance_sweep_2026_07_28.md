@@ -69,7 +69,7 @@ measure before retuning to it.
 ## Reproduce
 
 ```bash
-conda run -n simple-worm-scripts python experiments/sweep_command_conductances.py
+conda run -n simple-worm-scripts python experiments/command_drive/sweep_command_conductances.py
 ```
 
 Outputs:

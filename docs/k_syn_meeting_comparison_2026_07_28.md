@@ -56,5 +56,5 @@ zero-command state without losing the commanded rhythms.
 Reproduce all three figures with:
 
 ```bash
-conda run -n simple-worm-scripts python experiments/compare_k_syn.py
+conda run -n simple-worm-scripts python experiments/bifurcation_analysis/compare_k_syn.py
 ```

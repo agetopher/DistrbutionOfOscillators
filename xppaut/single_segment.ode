@@ -142,5 +142,6 @@ aux ventm=(v14+v15+v16)/3
 @ meth=cvode,dt=1,total=20000,nout=10,tol=1e-8,atol=1e-8
 @ maxstor=200000,bound=100000,bell=0
 @ autovar=v4,parmin=0,parmax=6,autoxmin=0,autoxmax=6
-@ autoymin=-80,autoymax=-20,ds=0.01,dsmax=0.05,nmax=10000,npr=20
+@ autoymin=-80,autoymax=-20,ds=0.0001,dsmin=0.000001,dsmax=0.001,nmax=25000,npr=5000,ntst=50
+@ epsl=1e-5,epsu=1e-5,epss=1e-4
 done
