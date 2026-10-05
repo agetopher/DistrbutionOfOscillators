@@ -52,3 +52,32 @@ Brief: `docs/briefs/2026-10-05_scorer_scaffolding.md`. Base 7ede9bd, branch `hpc
   placeholder; harmonic_flag tolerance is absolute on the ratio; below_two_cycles is informational (not penalized).
 - Open: sensible K and the fast path are Chris's call; commits not split as finely as ideal (first commit holds
   config + metrics + scorer + params).
+
+## 2026-10-05 — hpc: scorer round two (review fixes) and pilot sweep (dev agent)
+
+Brief: `docs/briefs/2026-10-05_scorer_round2_and_pilot.md`. From 3b498db.
+
+- A1 drift guard: `detrend` ('linear'), `min_cycles` (2.0) -> flag `too_few_cycles`, failure reason `too_few_cycles`, not rhythm.
+  A pure exponential relaxation is now not rhythm; the old settings label it rhythm at <0.1 Hz (tested).
+- A2 alternation: `alternation_threshold` 0.25, `alternation_fraction` 0.5 -> `alternation_flag`
+  (`alternation_lost_fraction` stored); a segment with a flat side counts as lost (my reading). `harmonic_flag` kept.
+  Frequency from the segment with the largest D-V fundamental swing (`frequency_segment`); `side_frequency_hz` taken
+  from that segment's dorsal/ventral first; `cycle_metrics` uses that segment.
+- B: flags/numbers coerced from bool, np.bool_, strings (`as_flag`, `as_float`); rows carry numpy/scipy versions,
+  BLAS, platform, CPU (`ENV_COLUMNS`); `rerun` warns on git_commit change, `+dirty` counts untracked files under src;
+  `ScoreConfig` validated, numeric fields coerced before hashing; `metric_hash` / `objective_hash` replace
+  `config_hash` in rows (rerun checks metric_hash only; rows keep `ui_raw` so UI handling can be re-scored);
+  UI capped at `ui_cap` 0.4; gap-weight keys canonical, duplicates rejected; IC identity canonical (rest seed 0,
+  rand3 == ('rand', 3)); docstrings fixed. Column `below_two_cycles` renamed `too_few_cycles`.
+- L4 note: since round one, proprioception adds kappa states only when an effective gain (after gating) is > 0, so
+  a gated run with nonzero gains under the non-matching command now has no kappa states (previously zero-matrix
+  kappa states). Physics unchanged; solver error control on those runs differs slightly; kappa_pp_mv is NaN there.
+- C: `ui_gate` adds 'max_outside' (outside band term = ui_cap; test: no upward jump at the edge) and 'off'. Default 'in_band'.
+  The objective now gates UI itself from `ui_raw` and P/A.
+- D: `experiments/campaign/pilot_sweep.py` (chunked via --params, --plot merges). Ran 14 parameters x 9 values x rest+rand1+rand2:
+  702 rows from 654 simulations, 5 invocations (814+878+849+998+262 s = ~64 min, 6 workers, machine loaded).
+  Failures: ok 576, alternation_lost 58, unwrap_flag 24, undefined (pa/dv_phase/linearity) 20, no_rhythm:latched 18,
+  no_rhythm:silent 6. No too_few_cycles. Figure results/campaign/pilot_sweep_2026-10-05/pilot_sweep.png.
+- Checks: fast tests 171 pass, 7 skipped (6 slow reference + pandas test); slow references pass (DOO_SLOW=1);
+  legacy AVA -0.2124060963, AVB -0.2557360254; the 56 noise-floor rows re-simulate under new defaults with 0 failures
+  (frequency_segment 0 everywhere, alternation lost fraction 0, P/A shifts <= 7.5e-7 from detrending).
