@@ -41,10 +41,9 @@ classification
     Default: 'rhythm' if frequency_hz is finite, >= f_min_hz, not too_few_cycles and dv_fundamental_pp_mv >= rhythm_pp_mv;
     otherwise 'latched' if any neuron's mean V is above the threshold T (tonic plateau), else 'silent'.
     Legacy rule: 'rhythm' needs also a neuron fundamental p-p >= 5 mV at the neuron reference frequency.
-ui, ui_raw, ui_gated_out
-    ``ui_raw`` is always the computed UI.  ``ui`` is NaN (``ui_gated_out`` True) when the command's gate fails:
-    ui_gate 'in_band' = P/A inside the command's band, 'abs_pa_floor' = |P/A| >= ui_pa_floor; 'always',
-    'max_outside' and 'off' never gate the stored value (their effect is in the objective, see score.py).
+ui / ui_raw
+    The computed UI (identical; ``ui_raw`` is the stored column).  Gating by P/A band or floor is an objective
+    setting (``score.ui_term``) and is NOT part of the stored metrics.
 """
 
 import numpy as np
@@ -68,19 +67,6 @@ def band_distance(x, band):
     return float(max(lo - x, 0.0, x - hi))
 
 
-def ui_gate_open(pa, command, config):
-    """True if UI should be computed for this P/A under ``config.ui_gate`` (see module doc)."""
-    if config.ui_gate in ("always", "max_outside", "off"):
-        return True
-    if not np.isfinite(pa):
-        return False
-    if config.ui_gate == "abs_pa_floor":
-        return abs(pa) >= config.ui_pa_floor
-    if command is None:
-        raise ValueError("ui_gate='in_band' needs the command")
-    return band_distance(pa, config.pa_bands[command]) == 0.0
-
-
 def detrended(x, config):
     """Traces (..., time) with the linear trend removed per trace if ``config.detrend == 'linear'``."""
     x = np.asarray(x, dtype=float)
@@ -90,8 +76,7 @@ def detrended(x, config):
 def wave_metrics(time, dorsal, ventral, config=None, command=None, frequency_hz=None):
     """Metrics from per-segment dorsal and ventral muscle traces (segments x time, segment 0 = head).
 
-    ``command`` is only needed for ``ui_gate='in_band'``; with ``command=None`` and that gate, UI is
-    left ungated.
+    ``command`` is accepted for compatibility and ignored (UI gating lives in the objective).
     """
     config = ScoreConfig() if config is None else config
     dorsal, ventral = detrended(np.atleast_2d(dorsal), config), detrended(np.atleast_2d(ventral), config)
@@ -111,7 +96,7 @@ def wave_metrics(time, dorsal, ventral, config=None, command=None, frequency_hz=
     out = {
         "frequency_hz": float(f), "frequency_segment": float(seg) if np.isfinite(f) else np.nan,
         "side_frequency_hz": float(side), "pa_cycles": np.nan,
-        "linearity_r2": np.nan, "ui": np.nan, "ui_raw": np.nan, "ui_gated_out": False,
+        "linearity_r2": np.nan, "ui": np.nan, "ui_raw": np.nan,
         "phase_steps_cycles": np.full(n - 1, np.nan), "unwrap_flag": False,
         "dv_phase_per_segment": nan_n, "mean_abs_dv_phase_dev": np.nan,
         "alternation_lost_fraction": np.nan, "alternation_flag": False,
@@ -128,11 +113,9 @@ def wave_metrics(time, dorsal, ventral, config=None, command=None, frequency_hz=
     phases = np.array([gm.dv_phase(time, dorsal[s], ventral[s], f)[0] for s in range(n)])
     lost = ~(np.abs(phases - 0.5) <= config.alternation_threshold)  # NaN phase (a flat side) counts as lost
     ui = undulatory_index(steps)
-    gated_out = not ui_gate_open(prof["span_cycles"], command, config) if (
-        command is not None or config.ui_gate != "in_band") else False
     out.update({
         "pa_cycles": prof["span_cycles"], "linearity_r2": prof["linearity_r2"],
-        "phase_steps_cycles": steps, "ui": np.nan if gated_out else ui, "ui_raw": ui, "ui_gated_out": bool(gated_out),
+        "phase_steps_cycles": steps, "ui": ui, "ui_raw": ui,
         "unwrap_flag": bool(np.any(np.abs(steps) > config.unwrap_limit)),
         "dv_phase_per_segment": phases,
         "mean_abs_dv_phase_dev": float(np.mean(np.abs(phases - 0.5))) if np.all(np.isfinite(phases)) else np.nan,

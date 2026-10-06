@@ -46,39 +46,47 @@ from . import metrics as campaign_metrics
 from . import model
 from .config import ScoreConfig, config_from_json
 from .metrics import band_distance
-from .params import COMMANDS, CampaignParams, apply, from_dict
+from .params import COMMANDS, CampaignParams, apply, drive_scales, from_dict
 
 DEFAULT_WEIGHTS = ScoreConfig().weights
 TERMS = ("pa", "dv_phase", "freq", "linearity", "ui")
 PENALTY = ScoreConfig().penalty
 
 FLOAT_METRICS = (
-    "frequency_hz", "side_frequency_hz", "pa_cycles", "linearity_r2", "ui",
+    "frequency_hz", "side_frequency_hz", "pa_cycles", "linearity_r2",
     "phase_step_1", "phase_step_2", "phase_step_3", "phase_step_4", "phase_step_5",
     "mean_abs_dv_phase_dev", "dv_fundamental_pp_mv", "cycle_cv", "n_cycles", "kappa_pp_mv",
     "ui_raw", "frequency_segment", "alternation_lost_fraction",
 )
-FLAG_METRICS = ("unwrap_flag", "harmonic_flag", "too_few_cycles", "alternation_flag", "ui_gated_out")
+FLAG_METRICS = ("unwrap_flag", "harmonic_flag", "too_few_cycles", "alternation_flag")
 METRIC_COLUMNS = FLOAT_METRICS + ("classification",) + FLAG_METRICS
 PARAM_COLUMNS = tuple(f"p_{f.name}" for f in fields(CampaignParams))
 ENV_COLUMNS = ("numpy_version", "scipy_version", "blas", "platform", "cpu")
 IDENTITY_COLUMNS = ("command", "ic", "ic_seed", "fast", "metric_hash", "objective_hash", "git_commit", "blas_threads",
-                    "wall_time_s", "status", "error", "nfev") + ENV_COLUMNS
+                    "wall_time_s", "status", "error", "nfev", "drive_clipped") + ENV_COLUMNS
 ROW_COLUMNS = IDENTITY_COLUMNS + PARAM_COLUMNS + METRIC_COLUMNS  # plus 'config_json' when embedded
+
+
+def _git(*args):
+    return subprocess.run(["git", *args], cwd=Path(__file__).resolve().parent, capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def compute_git_commit():
+    """Short HEAD sha plus '+dirty' if ANY tracked file differs from HEAD (staged or not) or any untracked,
+    non-ignored file exists under src/ or data/ (repo-root relative)."""
+    try:
+        sha = _git("rev-parse", "--short=10", "HEAD")
+        tracked = _git("status", "--porcelain", "--untracked-files=no")
+        untracked = _git("ls-files", "--others", "--exclude-standard", "--", ":/src", ":/data")
+        return sha + ("+dirty" if tracked or untracked else "")
+    except Exception:  # noqa: BLE001
+        return "unknown"
 
 
 @functools.lru_cache(maxsize=1)
 def git_commit():
-    """Short HEAD sha, '+dirty' if tracked files differ from HEAD or untracked files exist under src/."""
-    here = Path(__file__).resolve().parent
-    try:
-        sha = subprocess.run(["git", "rev-parse", "--short=10", "HEAD"], cwd=here, capture_output=True,
-                             text=True, check=True).stdout.strip()
-        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--", ".."], cwd=here,
-                                capture_output=True, text=True, check=True).stdout.strip()
-        return sha + ("+dirty" if status else "")
-    except Exception:  # noqa: BLE001
-        return "unknown"
+    return compute_git_commit()
 
 
 @functools.lru_cache(maxsize=1)
@@ -126,7 +134,7 @@ def _empty_row(params, command, ic, ic_seed, config, embed_config):
     rec.update({"classification": None, **{c: None for c in FLAG_METRICS}})
     rec.update(command=command, ic=ic, ic_seed=int(ic_seed), fast=bool(config.fast), metric_hash=config.metric_hash(),
                objective_hash=config.objective_hash(), git_commit=git_commit(), blas_threads=0, wall_time_s=np.nan,
-               status="ok", error="", nfev=-1, **environment())
+               status="ok", error="", nfev=-1, drive_clipped=False, **environment())
     rec.update({f"p_{k}": v for k, v in params.to_dict().items()})
     if embed_config:
         rec["config_json"] = config.to_json()
@@ -149,6 +157,7 @@ def _run(params, command, ic, ic_seed, config, embed_config=True, keep=False):
             rec.update(status="invalid_params", error="; ".join(problems))
             return rec, None
         setup = apply(params, command)
+        rec["drive_clipped"] = bool(drive_scales(params)[1])
         with model.blas_single_thread():
             rec["blas_threads"] = _blas_threads()
             with np.errstate(all="ignore"):
@@ -186,6 +195,21 @@ def score(params, command, ic="rest", ic_seed=0, config=None, embed_config=True)
     """
     config = ScoreConfig() if config is None else config
     return _run(params, command, ic, ic_seed, config, embed_config)[0]
+
+
+def score_with_traces(params, command, ic="rest", ic_seed=0, config=None, embed_config=True):
+    """(row, traces) in one simulation.  ``traces``: dict with t (ms), y (state x time: V, w, [kappa]) and
+    analysis_start, or None if there was no solution."""
+    config = ScoreConfig() if config is None else config
+    row, sol = _run(params, command, ic, ic_seed, config, embed_config, keep=True)
+    return row, _traces(sol, config)
+
+
+def _traces(sol, config):
+    if sol is None:
+        return None
+    cut = int(np.searchsorted(sol.t, config.duration_ms - config.analysis_ms - 1e-6))
+    return {"t": sol.t, "y": sol.y, "analysis_start": cut}
 
 
 # ----------------------------------------------------------------------------- rerun
@@ -232,10 +256,8 @@ def rerun(row, save_traces=None, config=None):
     ic, ic_seed = row["ic"], int(float(row["ic_seed"]))
     new, sol = _run(params, row["command"], ic, ic_seed, config, embed_config="config_json" in row,
                     keep=save_traces is not None)
-    traces = None
-    if save_traces is not None and sol is not None:
-        cut = int(np.searchsorted(sol.t, config.duration_ms - config.analysis_ms - 1e-6))
-        traces = {"t": sol.t, "y": sol.y, "analysis_start": cut}
+    traces = _traces(sol, config) if save_traces is not None else None
+    if traces is not None:
         if save_traces is not True:
             np.savez_compressed(save_traces, **traces)
     return new, traces

@@ -46,6 +46,8 @@ MOTIFS = {
 # every inter-segment gap pair (local pre in s, local post in s+1), identical at the five boundaries
 INTER_PAIRS = ((0, 9), (1, 10), (3, 3), (4, 4), (6, 5), (8, 3), (8, 7))
 
+DRIVE_MODES = ("raw", "mean_preserving")
+
 _D = settings.DEFAULTS
 
 
@@ -107,6 +109,7 @@ class CampaignParams:
     I_AVA: float = CANONICAL["AVA"]
     I_AVB: float = CANONICAL["AVB"]
     drive_gradient: float = 0.0  # command current in segment s scaled by (1 + drive_gradient * s); s=0 head
+    drive_gradient_mode: str = "raw"  # 'raw': scale 1 + g s;  'mean_preserving': (1 + g s) / mean over segments
     g_B: float = 0.0  # pA/mV
     g_A: float = 0.0  # pA/mV
     tau_b: float = 100.0  # ms
@@ -147,6 +150,8 @@ class CampaignParams:
                 out.append(str(exc))
             if not np.isfinite(v) or v < 0:
                 out.append(f"gap_weights[{key}]={v} must be finite and >= 0")
+        if self.drive_gradient_mode not in DRIVE_MODES:
+            out.append(f"drive_gradient_mode={self.drive_gradient_mode!r} must be one of {DRIVE_MODES}")
         if not np.isfinite(self.drive_gradient):
             out.append("drive_gradient must be finite")
         bad = [c for c in self.placement if c not in ALL_CLASSES]
@@ -221,13 +226,26 @@ def gap_matrix(p):
     return scale, eff
 
 
+def drive_scales(p):
+    """(per-segment command scale (N_SEG,), clipped).  Raw: 1 + g s.  Mean-preserving: (1 + g s) divided by its
+    mean over the six segments, so the mean drive equals the canonical drive.  Negative scales are clipped to 0 in
+    both modes (and the mean-preserving normalisation uses the clipped values); ``clipped`` records whether that
+    happened.  s = 0 is the head, so g > 0 gives more drive to the tail."""
+    raw = 1.0 + p.drive_gradient * np.arange(N_SEG)
+    clipped = bool(np.any(raw < 0.0))
+    scale = np.maximum(raw, 0.0)
+    if p.drive_gradient_mode == "mean_preserving" and scale.mean() > 0:
+        scale = scale / scale.mean()
+    return scale, clipped
+
+
 def command_current(p, command):
     if command not in COMMANDS:
         raise ValueError(f"command must be one of {COMMANDS}, got {command!r}")
     amp = p.I_AVA if command == "AVA" else p.I_AVB
     cur = network.drive_vector(IAVA=amp if command == "AVA" else 0.0, IAVB=amp if command == "AVB" else 0.0)
     if p.drive_gradient != 0.0:
-        cur = cur * (1.0 + p.drive_gradient * segment_of())
+        cur = cur * drive_scales(p)[0][segment_of()]
     return cur
 
 

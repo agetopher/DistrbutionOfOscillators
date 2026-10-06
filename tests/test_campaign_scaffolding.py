@@ -11,7 +11,7 @@ import network
 from campaign import metrics, model
 from campaign.config import LEGACY_10_5, ScoreConfig, config_from_json
 from campaign.params import INTER_PAIRS, CampaignParams, apply, gap_matrix, proprio_matrices
-from campaign.score import (METRIC_COLUMNS, ROW_COLUMNS, command_objective, metrics_equal, objective, rerun,
+from campaign.score import (METRIC_COLUMNS, ROW_COLUMNS, command_objective, metrics_equal, objective, rerun, ui_term,
                             score, score_ensemble)
 
 T = np.arange(0.0, 20000.0, 10.0)
@@ -85,19 +85,17 @@ def sine_wave(pa):
 
 
 def test_ui_gate_in_band_and_alternatives():
+    """Metrics store the raw UI; the gate acts in the objective (``ui_term``) from P/A and the command's band."""
     d, v = sine_wave(0.3)  # P/A 0.3 is outside the AVB band [1.24, 1.63]
     m = metrics.wave_metrics(T, d, v, command="AVB")
-    assert np.isnan(m["ui"]) and m["ui_gated_out"] and m["pa_cycles"] == pytest.approx(0.3, abs=0.01)
-    d, v = sine_wave(1.4)
-    m = metrics.wave_metrics(T, d, v, command="AVB")
-    assert np.isfinite(m["ui"]) and not m["ui_gated_out"]
-    assert metrics.wave_metrics(T, d, v, command="AVA")["ui_gated_out"]  # same wave is out of the AVA band
-    d, v = sine_wave(0.3)
-    assert np.isfinite(metrics.wave_metrics(T, d, v, config=ScoreConfig(ui_gate="always"), command="AVB")["ui"])
-    cfg = ScoreConfig(ui_gate="abs_pa_floor", ui_pa_floor=0.5)
-    assert np.isnan(metrics.wave_metrics(T, d, v, config=cfg, command="AVB")["ui"])
-    cfg = ScoreConfig(ui_gate="abs_pa_floor", ui_pa_floor=0.2)
-    assert np.isfinite(metrics.wave_metrics(T, d, v, config=cfg, command="AVB")["ui"])
+    assert np.isfinite(m["ui_raw"]) and m["pa_cycles"] == pytest.approx(0.3, abs=0.01) and "ui_gated_out" not in m
+    rec = {"pa_cycles": m["pa_cycles"], "ui_raw": 0.3}
+    assert ui_term(rec, "AVB", ScoreConfig()) == 0.0  # in_band: no term outside the band
+    assert ui_term({"pa_cycles": 1.4, "ui_raw": 0.3}, "AVB", ScoreConfig()) == pytest.approx(0.3)
+    assert ui_term({"pa_cycles": 1.4, "ui_raw": 0.3}, "AVA", ScoreConfig()) == 0.0  # same wave is out of the AVA band
+    assert ui_term(rec, "AVB", ScoreConfig(ui_gate="always")) == pytest.approx(0.3)
+    assert ui_term(rec, "AVB", ScoreConfig(ui_gate="abs_pa_floor", ui_pa_floor=0.5)) == 0.0
+    assert ui_term(rec, "AVB", ScoreConfig(ui_gate="abs_pa_floor", ui_pa_floor=0.2)) == pytest.approx(0.3)
 
 
 # ----------------------------------------------------------------------------- inter-segment weights

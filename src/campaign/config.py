@@ -8,11 +8,12 @@ Two hashes (sha1, first 12 hex, of canonical JSON of a subset of the fields):
 
 ``metric_hash``
     settings that change the stored metrics (``METRIC_FIELDS``: run length, windows, thresholds, frequency
-    rule, detrend, guards, and the UI gate/bands because the stored ``ui`` is gated).  ``rerun`` checks only this.
+    rule, detrend, guards).  ``rerun`` checks only this.  The stored UI is the raw ``ui_raw``; the UI gate, floor
+    and bands act in the objective only, so changing them leaves ``metric_hash`` unchanged.
 ``objective_hash``
     settings that change how a stored row becomes J (``OBJECTIVE_FIELDS``: weights, penalty, bands, frequency
-    band, UI handling, ensemble).  A stored row can be re-scored under new objective settings (the row keeps
-    ``ui_raw`` for that); only the objective hash then changes.
+    band, UI handling, ensemble).  A stored row can be re-scored under new objective settings; only the
+    objective hash then changes.
 ``config_hash`` is the hash of the whole config.
 
 Slow-drift guard: each trace is detrended (``detrend``) before its spectrum is taken, and a run whose
@@ -32,10 +33,34 @@ FREQUENCY_RULES = ("dv", "legacy")  # 'legacy' = 10/5 rule: dorsal-muscle freque
 DETRENDS = ("linear", "none")
 
 METRIC_FIELDS = ("duration_ms", "analysis_ms", "f_min_hz", "rhythm_pp_mv", "harmonic_tolerance", "unwrap_limit",
-                 "fast", "frequency_rule", "detrend", "min_cycles", "alternation_threshold", "alternation_fraction",
-                 "ui_gate", "ui_pa_floor", "pa_bands")
+                 "fast", "frequency_rule", "detrend", "min_cycles", "alternation_threshold", "alternation_fraction")
 OBJECTIVE_FIELDS = ("weights", "penalty", "pa_bands", "freq_band", "ui_gate", "ui_pa_floor", "ui_cap",
                     "ensemble_k", "ensemble_aggregate")
+
+
+def _as_bool(v, name):
+    """bool from bool/0/1 or the strings true/false/1/0/yes/no (any case); anything else is an error."""
+    if isinstance(v, str):
+        t = v.strip().lower()
+        if t in ("true", "1", "yes"):
+            return True
+        if t in ("false", "0", "no"):
+            return False
+        raise ValueError(f"invalid ScoreConfig: {name}={v!r} is not a boolean")
+    if v in (0, 1):
+        return bool(v)
+    raise ValueError(f"invalid ScoreConfig: {name}={v!r} is not a boolean")
+
+
+def _as_int(v, name):
+    """int from ints, integral floats and integer strings; 2.7 or 'two' is an error."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"invalid ScoreConfig: {name}={v!r} is not an integer") from None
+    if not math.isfinite(f) or f != int(f):
+        raise ValueError(f"invalid ScoreConfig: {name}={v!r} is not an integer")
+    return int(f)
 
 
 def _default_bands():
@@ -72,8 +97,8 @@ class ScoreConfig:
             v = getattr(self, f.name)
             if f.type is float or f.name in ("duration_ms", "analysis_ms"):
                 sf(f.name, float(v))
-        sf("ensemble_k", int(self.ensemble_k))
-        sf("fast", bool(self.fast))
+        sf("ensemble_k", _as_int(self.ensemble_k, "ensemble_k"))
+        sf("fast", _as_bool(self.fast, "fast"))
         sf("pa_bands", {str(k): tuple(float(x) for x in v) for k, v in dict(self.pa_bands).items()})
         sf("freq_band", tuple(float(x) for x in self.freq_band))
         sf("weights", tuple(float(x) for x in self.weights))
@@ -117,7 +142,22 @@ class ScoreConfig:
                 out.append(f"pa_bands[{c}] must be (lo, hi) finite with lo <= hi")
         if len(self.freq_band) != 2 or not all(fin(x) for x in self.freq_band) or self.freq_band[0] > self.freq_band[1]:
             out.append("freq_band must be (lo, hi) finite with lo <= hi")
+        if not out and self.penalty <= self.max_valid_objective():
+            out.append(f"penalty={self.penalty} must exceed the maximum valid J_c {self.max_valid_objective():.3f}")
         return out
+
+    def max_valid_objective(self):
+        """Upper bound of J_c for a run that is not failed: sum_i w_i * (largest value term i can take).
+
+        |P/A| <= 5 * unwrap_limit (five steps, each within the limit), so the P/A term is at most
+        max(lo + 5L, 5L - hi, 0) over both bands; |phi - 0.5| <= 0.5; the frequency lies in [f_min, 3] Hz;
+        1 - R^2 <= 1; UI <= ui_cap.
+        """
+        span = 5.0 * self.unwrap_limit
+        pa = max(max(lo + span, span - hi, 0.0) for lo, hi in self.pa_bands.values())
+        freq = max(self.freq_band[0] - self.f_min_hz, 3.0 - self.freq_band[1], 0.0)
+        w = self.weights
+        return w[0] * pa + w[1] * 0.5 + w[2] * freq + w[3] * 1.0 + w[4] * self.ui_cap
 
     def to_dict(self):
         d = asdict(self)
