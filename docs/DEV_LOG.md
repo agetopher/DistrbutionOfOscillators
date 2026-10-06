@@ -81,3 +81,32 @@ Brief: `docs/briefs/2026-10-05_scorer_round2_and_pilot.md`. From 3b498db.
 - Checks: fast tests 171 pass, 7 skipped (6 slow reference + pandas test); slow references pass (DOO_SLOW=1);
   legacy AVA -0.2124060963, AVB -0.2557360254; the 56 noise-floor rows re-simulate under new defaults with 0 failures
   (frequency_segment 0 everywhere, alternation lost fraction 0, P/A shifts <= 7.5e-7 from detrending).
+
+## 2026-10-05 — hpc: scorer round three (review fixes, pilot figure v2, gradient runs) (dev agent)
+
+Brief: `docs/briefs/2026-10-05_scorer_round3.md`. From 17cee1f.
+
+- A1 figure: `src/campaign/pilot_tools.py` (`annotate`, `group_stats`): mean +- s.d. over VALID ICs only (objective failure
+  reason empty). All-failed values get no statistics, only a marker; failed/total annotated; markers per reason class;
+  shared x per column; gradient axis labelled. `pilot_sweep.py --plot` writes `pilot_sweep_v2.png` (refuses to overwrite),
+  redrawn from the round-two rows (no new simulations).
+- A2 `git_commit()`: dirty if any tracked file differs from HEAD (staged or not, whole repo) or any untracked file under
+  `src/` or `data/`. Tested with a monkeypatched `_git`.
+- A3 hash split: the stored `ui`/`ui_gated_out` are gone; rows keep `ui_raw`; gating is computed in the objective only
+  (`ui_term`); `ui_gate`, `ui_pa_floor`, `pa_bands` left `METRIC_FIELDS`. `rerun` accepts an objective-only config change.
+  Old rows with a `ui` column still re-score. Note: round-two rows carry the old `metric_hash`, so `rerun` on them would
+  refuse; re-scoring (`command_objective`) works.
+- A4 validation: `penalty` must exceed `max_valid_objective()` = sum w_i * max term_i (|P/A| <= 5*unwrap_limit, |phi-.5| <= .5,
+  f in [f_min, 3], 1-R2 <= 1, UI <= cap); defaults give 7.4 vs 1000. `fast` parsed from strings; non-integer `ensemble_k` rejected.
+- A5 tests: curved drift (exp, tau 3 s), detrend bias, figure helper. Measured and now asserted:
+  linear detrend of a 20 s window biases slow rhythms down: true 0.08/0.09/0.10/0.11/0.12/0.13 Hz -> 0.0736/0.0814/0.0926/
+  0.1062/0.1193/0.1302 (no-detrend error < 0.001). Effective floor for min_cycles=2: estimated 0.1 Hz = TRUE ~0.105 Hz
+  (0.105 -> 1.999 cycles, flagged; 0.11 not). Curved drift 25 mV (tau 3 s) on a weak 0.8 Hz rhythm (1.5-2 mV per side) is
+  rejected as too_few_cycles (f_est 0.063), never accepted at a wrong frequency; 3 mV per side is recovered (0.8 Hz); 40 mV drift
+  rejects even 3 mV. Detrend method and alternation threshold untouched (Chris's decisions).
+- B `CampaignParams.drive_gradient_mode` 'raw' (default) | 'mean_preserving'; scales clipped at 0 in both modes, normalisation
+  uses the clipped scales; rows carry `p_drive_gradient_mode` and `drive_clipped` (no clipping occurs for g in [-0.2, 0.2]).
+  `pilot_sweep.py --base k=v` sweeps around a modified base. `score_with_traces` added.
+- Gradient runs: `results/campaign/pilot_gradient_mean_preserving_2026-10-05/` (54 sims, 168 s; rows, config.json, figure
+  pilot_gradient_mean_preserving.png, gradient_table.csv). Kymograms: `results/campaign/pilot_gradient_kymograms_2026-10-05/kymograms.png`.
+- Checks: 191 pass, 7 skipped; slow references pass (DOO_SLOW=1); legacy AVA -0.2124060963, AVB -0.2557360254.
