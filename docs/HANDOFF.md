@@ -140,3 +140,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: A run counts as rhythmic only if its dorsal–ventral swing is at least 15 mV summed over the three muscles per side.
 - Decisions needed: none new.
 - Commits / branches / files: `hpc` @ 00d99dd, `testing` @ 58ce722. Nothing pushed.
+
+## 2026-10-17 — simple-worm runs locally, and Chris has run it on Wulver: the body model is ready to wire into the optimization loop
+- What was done: checked the installed `simple_worm` (Ranner, gitlab tom-ranner/simple-worm @ 584e955) and the old pipeline `Code/simple-worm-scripts-main/forward_model.py`; ran a 3 s test locally.
+- Result (tested scope: this Mac, N = 95, dt = 0.01 s, default material parameters, K = 10): FEniCS 2019 works once the env's `PKG_CONFIG_PATH` is set (the vault's "fails locally" was a path issue); controls must go through `ControlsNumpy(...).to_fenics(worm)`. A clean head→tail curvature wave (amplitude 10, 1.5 waves per body, 0.5 Hz) moved the body 0.54 body lengths toward the head in 3 s (direction right; speed uncalibrated). Cost 7.9 s wall per 3 s of body time (may include JIT), i.e. ~50 s per 20 s run, ~8× the neural simulation. Chris: simple-worm already ran on Wulver last time; he will set it up there.
+- Why it matters: the body is the expensive stage, so the loop design (body on every evaluation vs a fictive screen first) decides campaign cost.
+- Say it to a collaborator: The mechanical worm model runs in our environment and on the cluster; next we decide how neural output becomes body curvature and what the body is scored on.
+- Decisions needed (Chris): one-stage vs two-stage loop; D−V → curvature mapping (interpolation 6 → 95 points, gain, muscle low-pass, sign); body score (speed along the commanded direction, wavelength, efficiency).
+- Commits / branches / files: none.
