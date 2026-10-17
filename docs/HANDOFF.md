@@ -132,3 +132,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The rhythm cut-off hardly matters because rhythmic and non-rhythmic runs are far apart; the borderline case is a head segment beating at three times the body frequency.
 - Decisions needed (Chris): `rhythm_pp_mv` 5 or 15 (either is defensible on this data); per-segment locking test (parked until after HPC, but this is the third case).
 - Commits / branches / files: `testing` @ 9949087 (+ this entry), `hpc` @ 6a9b891. Nothing pushed.
+
+## 2026-10-17 — Rhythm threshold set to 15 mV on the summed D−V
+- What was done: Chris chose `rhythm_pp_mv` = 15 mV (the old 5 mV standard on the 3-muscle mean). `src/metrics.py` default and its test updated on `hpc` (00d99dd), merged into `testing` (58ce722).
+- Result (tested scope): 47 fast tests pass; 49 with `DOO_SLOW=1` (canonical AVB still rhythm, span −0.2557). On the 10/5 pilot only 3 of 702 runs lie between 5 and 15 mV, so the choice reclassifies almost nothing; the metric hash changes, so rows scored before this commit need re-scoring, not `rerun`.
+- Why it matters: the HPC runs use the same physical standard for "rhythm" as before the sum change.
+- Say it to a collaborator: A run counts as rhythmic only if its dorsal–ventral swing is at least 15 mV summed over the three muscles per side.
+- Decisions needed: none new.
+- Commits / branches / files: `hpc` @ 00d99dd, `testing` @ 58ce722. Nothing pushed.
