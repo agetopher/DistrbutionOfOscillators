@@ -31,8 +31,8 @@ def test_defaults_reproduce_network_configuration_exactly():
     assert o["G_gap"] == settings.DEFAULTS["G_gap"]
     np.testing.assert_array_equal(o["GJ_conn"], network.GJ_CONN)
     np.testing.assert_array_equal(o["E_conn"], network.E_CONN)
-    assert (o["G_syne"], o["G_syni"], o["tau_w"], o["beta"]) == tuple(
-        settings.DEFAULTS[k] for k in ("G_syne", "G_syni", "tau_w", "beta"))
+    assert (o["G_syne"], o["G_syni"], o["tau_w"], o["g_w"]) == tuple(
+        settings.DEFAULTS[k] for k in ("G_syne", "G_syni", "tau_w", "g_w"))
     np.testing.assert_array_equal(s.current, network.drive_vector(IAVB=2.5))
     np.testing.assert_array_equal(apply(CampaignParams(), "AVA").current, network.drive_vector(IAVA=3.0))
     assert "recovery_free_indices" not in s.rhs_kwargs
@@ -42,7 +42,7 @@ def test_defaults_reproduce_network_configuration_exactly():
 
 
 def test_apply_leaves_settings_untouched_and_configured_restores():
-    before = {k: getattr(settings, k) for k in ("G_gap", "G_syne", "tau_w", "beta", "GJ_conn")}
+    before = {k: getattr(settings, k) for k in ("G_gap", "G_syne", "tau_w", "g_w", "GJ_conn")}
     s = apply(CampaignParams(G_syne=0.1, tau_w=900.0, G_gap_inter=0.0), "AVA")
     assert all(getattr(settings, k) is v for k, v in before.items())
     with model.configured(s):
@@ -161,7 +161,7 @@ def test_vectorized_proprioception_matches_loop(g_b, g_a):
 @pytest.mark.parametrize("p", [
     CampaignParams(),
     CampaignParams(placement=("AS", "DA", "DB", "VD", "VB"), G_gap_inter=0.05, w_DBDB=0.3, drive_gradient=-0.1),
-    CampaignParams(g_B=0.2, g_A=0.1, tau_b=80.0, beta=1.2, tau_w=700.0, G_syni=0.08),
+    CampaignParams(g_B=0.2, g_A=0.1, tau_b=80.0, g_w=1.2, tau_w=700.0, G_syni=0.08),
 ])
 def test_fast_system_matches_rhs_and_jacobian(p):
     for command in ("AVA", "AVB"):

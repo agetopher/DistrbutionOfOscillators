@@ -105,7 +105,7 @@ class CampaignParams:
     w_DBDB: float = 1.0
     w_VBDB: float = 1.0
     tau_w: float = _D["tau_w"]
-    beta: float = _D["beta"]
+    g_w: float = _D["g_w"]
     I_AVA: float = CANONICAL["AVA"]
     I_AVB: float = CANONICAL["AVB"]
     drive_gradient: float = 0.0  # command current in segment s scaled by (1 + drive_gradient * s); s=0 head
@@ -139,7 +139,7 @@ class CampaignParams:
             v = getattr(self, name)
             if not np.isfinite(v) or v < 0:
                 out.append(f"{name}={v} must be finite and >= 0")
-        for name in ("tau_w", "tau_b", "beta"):
+        for name in ("tau_w", "tau_b", "g_w"):
             v = getattr(self, name)
             if not np.isfinite(v) or v <= 0:
                 out.append(f"{name}={v} must be finite and > 0")
@@ -295,7 +295,7 @@ def apply(p, command="AVB"):
         "G_syne": p.G_syne,
         "G_syni": p.G_syni,
         "tau_w": p.tau_w,
-        "beta": p.beta,
+        "g_w": p.g_w,
     }
     kw = {"passive_indices": network.muscle_indices()}
     rf = recovery_free_indices(p)

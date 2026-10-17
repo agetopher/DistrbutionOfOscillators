@@ -133,7 +133,7 @@ class FastSystem:
         self.m1, self.m2, self.m3, self.m4 = s.m1, s.m2, s.m3, s.m4
         self.k, self.Vth = s.k_syn, s.V_th
         self.Ee, self.Ei = s.E_syne, s.E_syni
-        self.beta, self.tau_w = s.beta, s.tau_w
+        self.g_w, self.tau_w = s.g_w, s.tau_w
         self.Ge = s.G_syne * np.asarray(s.E_conn, dtype=float)
         self.Gi = s.G_syni * np.asarray(s.I_conn, dtype=float)
         self.Gg = s.G_gap * np.asarray(s.GJ_conn, dtype=float)
@@ -199,7 +199,7 @@ class FastSystem:
         out = np.empty(2 * N + self.n_k)
         cur = self.current if not self.n_k else self.current + self.M @ x[2 * N:]
         out[:N] = (f - self._active_f * w - I_syn - I_gap + cur) / self.C
-        out[N:2 * N] = (self.beta * np.maximum(V - self.T, 0.0) - w) * self._dw_scale
+        out[N:2 * N] = (self.g_w * np.maximum(V - self.T, 0.0) - w) * self._dw_scale
         if self.n_k:
             out[2 * N:] = (self.R @ V - x[2 * N:]) / self.tau_b
         return out
@@ -216,6 +216,6 @@ class FastSystem:
         diag = df - self.Ge @ sig - self.Gi @ sig - self.Gg_row
         A[np.arange(N), np.arange(N)] += diag
         J[:N, :N] = A / self.C
-        dwinf = np.where((V > self.T) & self.has_w, self.beta / self.tau_w, 0.0)
+        dwinf = np.where((V > self.T) & self.has_w, self.g_w / self.tau_w, 0.0)
         J[N + np.arange(N), np.arange(N)] = dwinf
         return J

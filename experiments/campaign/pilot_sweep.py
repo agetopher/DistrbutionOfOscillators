@@ -45,7 +45,7 @@ SWEEPS = {
     "w_DBDB": ("w_DBDB", 0.0, 2.0, COMMANDS),
     "w_VBDB": ("w_VBDB", 0.0, 2.0, COMMANDS),
     "tau_w": ("tau_w", 200.0, 1500.0, COMMANDS),
-    "beta": ("beta", 1.0, 1.5, COMMANDS),
+    "g_w": ("g_w", 1.0, 1.5, COMMANDS),
     "I_AVA": ("I_AVA", 1.5, 6.0, ("AVA",)),
     "I_AVB": ("I_AVB", 1.5, 6.0, ("AVB",)),
     "drive_gradient": ("drive_gradient", -0.2, 0.2, COMMANDS),
