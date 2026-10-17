@@ -21,8 +21,8 @@ from bifurcation_tools import (
     plot_k_syn_analysis,
     analyze_stability,
     plot_stability,
-    analyze_beta,
-    plot_beta_stability,
+    analyze_g_w,
+    plot_g_w_stability,
 )
 
 settings.reset_defaults()
@@ -51,9 +51,9 @@ if __name__ == '__main__':
 
     elif MODE == 'g_w':
         betas = np.arange(0.8, 2.001, 0.02)
-        res_ava = analyze_beta('AVA', drive=DRIVE, betas=betas)
-        res_avb = analyze_beta('AVB', drive=DRIVE, betas=betas)
-        plot_beta_stability([res_ava, res_avb], save=False)
+        res_ava = analyze_g_w('AVA', drive=DRIVE, betas=betas)
+        res_avb = analyze_g_w('AVB', drive=DRIVE, betas=betas)
+        plot_g_w_stability([res_ava, res_avb], save=False)
 
     elif MODE == 'bifurcation':
         drive = np.arange(0.0, 6.01, 0.01)

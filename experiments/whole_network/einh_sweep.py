@@ -15,10 +15,6 @@ import os
 import sys
 from pathlib import Path
 
-# The AVA reference (-0.2124) only reproduces with single-threaded BLAS (matmul roundoff changes the trajectory).
-for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
-    os.environ[_v] = "1"
-
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "mechanism_matrix"))
 

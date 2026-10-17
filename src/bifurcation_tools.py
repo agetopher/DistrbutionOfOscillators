@@ -406,7 +406,7 @@ def fft_fundamental(trace, dt_ms, fmin=0.2, fmax=8.0):
     return float(freqs[band][np.argmax(sp[band])])
 
 
-def beta_fixed_point_branch(branch, betas, drive):
+def g_w_fixed_point_branch(branch, betas, drive):
     """Continue the depolarised fixed point across `betas` at fixed drive,
     recording its leading eigenvalue. The Hopf is where a complex pair crosses
     Re = 0. Seeds from a settled simulation at betas[0] (assumed below onset, so
@@ -443,7 +443,7 @@ def beta_fixed_point_branch(branch, betas, drive):
     return rec
 
 
-def beta_oscillation_branch(branch, betas, drive, tf=25000.0, n_eval=4000,
+def g_w_oscillation_branch(branch, betas, drive, tf=25000.0, n_eval=4000,
                             prominence=PROMINENCE):
     """Per-g_w up-sweep from rest at fixed drive: driven-cell mean-voltage
     envelope, oscillation count, and the dominant cell's FFT frequency."""
@@ -476,7 +476,7 @@ def beta_oscillation_branch(branch, betas, drive, tf=25000.0, n_eval=4000,
     return rec
 
 
-def analyze_beta(branch, drive=2.5, betas=None, verbose=True):
+def analyze_g_w(branch, drive=2.5, betas=None, verbose=True):
     """g_w-sweep at fixed command drive: fixed-point stability (Hopf), oscillation
     envelope/frequency, and the fold-of-cycles onset. Returns a results dict.
 
@@ -485,31 +485,31 @@ def analyze_beta(branch, drive=2.5, betas=None, verbose=True):
     if betas is None:
         betas = np.arange(0.8, 2.001, 0.02)
     betas = np.asarray(betas, float)
-    fp = beta_fixed_point_branch(branch, betas, drive)
-    env = beta_oscillation_branch(branch, betas, drive)
+    fp = g_w_fixed_point_branch(branch, betas, drive)
+    env = g_w_oscillation_branch(branch, betas, drive)
 
     # Hopf: leading complex pair's real part crosses 0 (linear-interpolated)
     re, im, ex = fp['max_re'], fp['lead_im'], fp['exists']
-    beta_hopf = np.nan
+    g_w_hopf = np.nan
     for i in range(1, len(betas)):
         if ex[i] and ex[i - 1] and re[i - 1] < 0 <= re[i] and im[i] > 1e-4:
-            beta_hopf = float(betas[i - 1] + (betas[i] - betas[i - 1])
+            g_w_hopf = float(betas[i - 1] + (betas[i] - betas[i - 1])
                               * (-re[i - 1]) / (re[i] - re[i - 1]))
             break
     # fold of cycles: first g_w (from rest) that oscillates
     osc_idx = np.where(env['n_osc'] > 0)[0]
-    beta_onset = float(betas[osc_idx[0]]) if osc_idx.size else np.nan
+    g_w_onset = float(betas[osc_idx[0]]) if osc_idx.size else np.nan
 
     res = dict(branch=branch, drive=drive, betas=betas, fp=fp, env=env,
-               beta_hopf=beta_hopf, beta_onset=beta_onset)
+               g_w_hopf=g_w_hopf, g_w_onset=g_w_onset)
     if verbose:
         print(f"\n=== {branch} g_w-sweep  (I{branch}={drive} pA fixed) ===")
-        print(f"  fixed-point Hopf (complex pair Re→0) : g_w = {beta_hopf:.3f}")
-        print(f"  oscillation onset from rest          : g_w = {beta_onset:.3f}")
-        if (not np.isnan(beta_hopf) and not np.isnan(beta_onset)
-                and beta_onset < beta_hopf - 1e-6):
+        print(f"  fixed-point Hopf (complex pair Re→0) : g_w = {g_w_hopf:.3f}")
+        print(f"  oscillation onset from rest          : g_w = {g_w_onset:.3f}")
+        if (not np.isnan(g_w_hopf) and not np.isnan(g_w_onset)
+                and g_w_onset < g_w_hopf - 1e-6):
             print(f"  => SUBCRITICAL Hopf: bistable window g_w ∈ "
-                  f"[{beta_onset:.3f}, {beta_hopf:.3f}] — a stable fixed point "
+                  f"[{g_w_onset:.3f}, {g_w_hopf:.3f}] — a stable fixed point "
                   f"coexists with the limit cycle")
     return res
 
@@ -919,7 +919,7 @@ def plot_bifurcation(recs, save=False):
     plt.show()
 
 
-def plot_beta_stability(results, save=False):
+def plot_g_w_stability(results, save=False):
     """g_w-sweep stability diagram at fixed command drive (one column per branch),
     all rows sharing the g_w axis.
 
@@ -936,7 +936,7 @@ def plot_beta_stability(results, save=False):
         brn = res['branch']
         b = res['betas']
         fp, env = res['fp'], res['env']
-        bH, bO = res['beta_hopf'], res['beta_onset']
+        bH, bO = res['g_w_hopf'], res['g_w_onset']
         bistable = (not np.isnan(bH) and not np.isnan(bO) and bO < bH)
 
         def mark(ax):
@@ -995,7 +995,7 @@ def plot_beta_stability(results, save=False):
     fig.tight_layout(rect=[0, 0, 1, 0.96])
 
     if save:
-        fname = os.path.join(MEDIA_DIR, 'bifurcation_beta_stability.png')
+        fname = os.path.join(MEDIA_DIR, 'bifurcation_gw_stability.png')
         plt.savefig(fname, dpi=150)
         print(f"Saved → {fname}")
     plt.show()

@@ -49,7 +49,8 @@ def measure(branch, tau_w, drive=2.5, tf=30000.0, n_eval=6001):
     steady_voltage = voltage[:, keep]
 
     class_traces = np.array([
-        steady_voltage[segment.CLASSES == cell_class].mean(axis=0)
+        steady_voltage[segment.CLASSES == cell_class].sum(axis=0) if cell_class >= 8
+        else steady_voltage[segment.CLASSES == cell_class].mean(axis=0)  # muscles summed per side, neurons class-mean
         for cell_class in range(1, 10)
     ])
     class_amplitudes = np.ptp(class_traces, axis=1)

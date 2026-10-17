@@ -5,6 +5,7 @@ from scipy.signal import find_peaks
 def dorsoventral_activity(voltage, classes):
     """Return summed dorsal-muscle voltage minus summed ventral-muscle voltage.
 
+    Sums every class-8/9 cell passed in, so pass ONE segment (a 102-cell call sums 18 muscles per side, i.e. 18x a mean).
     Voltage may be a single state with shape (cells,) or a trajectory with
     shape (cells, time). Taking the instantaneous difference preserves
     antiphase activity that would cancel in a difference of time averages.
