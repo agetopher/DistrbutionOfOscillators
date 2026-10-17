@@ -166,7 +166,7 @@ def cycle_diagnostics(branch, critical_drive, offsets=DEFAULT_OFFSETS):
                 "period": period,
                 "frequency": 1000.0 / period,
                 "amplitude": amplitude,
-                "observable": "mean dorsal muscle V - mean ventral muscle V",
+                "observable": "sum dorsal muscle V - sum ventral muscle V",
                 "period_method": "upward midpoint crossings of DV activity",
                 "period_cv": float(np.std(intervals) / np.mean(intervals)),
             }
@@ -253,7 +253,7 @@ def plot_equilibria(results, output):
     fig.text(
         0.5,
         0.01,
-        fr"$\beta={settings.beta:g}$, $\tau_w={settings.tau_w:g}$ ms, "
+        fr"$g_w={settings.g_w:g}$, $\tau_w={settings.tau_w:g}$ ms, "
         fr"$G_E={settings.G_syne:g}$, $G_I={settings.G_syni:g}$, "
         fr"$G_{{gap}}={settings.G_gap:g}$ nS",
         ha="center",
@@ -322,7 +322,7 @@ def plot_cycles(results, output):
     )
     fig.text(
         0.5, 0.01,
-        fr"$\beta={settings.beta:g}$, $\tau_w={settings.tau_w:g}$ ms, "
+        fr"$g_w={settings.g_w:g}$, $\tau_w={settings.tau_w:g}$ ms, "
         fr"$k_{{syn}}={settings.k_syn:g}$ mV$^{{-1}}$, "
         fr"$G_E={settings.G_syne:g}$, $G_I={settings.G_syni:g}$, "
         fr"$G_{{gap}}={settings.G_gap:g}$ nS",
@@ -337,7 +337,7 @@ def serializable_results(results):
     """Remove dense plotting arrays while retaining numerical diagnostics."""
     output = {
         "parameters": {
-            "beta": settings.beta,
+            "g_w": settings.g_w,
             "tau_w_ms": settings.tau_w,
             "G_syne_nS": settings.G_syne,
             "G_syni_nS": settings.G_syni,
@@ -366,9 +366,9 @@ def serializable_results(results):
     return output
 
 
-def run(beta=1.03, tau_w=400.0):
+def run(g_w=1.03, tau_w=400.0):
     settings.reset_defaults()
-    settings.beta = float(beta)
+    settings.g_w = float(g_w)
     settings.tau_w = float(tau_w)
     segment.configure()
 

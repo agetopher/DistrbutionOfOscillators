@@ -84,7 +84,7 @@ def run(tau_values=DEFAULT_TAU_VALUES, ava_drive=3.0, avb_drive=2.5,
 
     for tau_w in tau_values:
         settings.reset_defaults()
-        settings.beta = 1.03
+        settings.g_w = 1.03
         settings.tau_w = float(tau_w)
         segment.configure()
         tau_output = output / f"tau_w_{tau_w:g}_ms"
@@ -111,7 +111,7 @@ def run(tau_values=DEFAULT_TAU_VALUES, ava_drive=3.0, avb_drive=2.5,
 
     # Restore the shared settings before labeling the comparison figures.
     settings.reset_defaults()
-    settings.beta = 1.03
+    settings.g_w = 1.03
     segment.configure()
     for branch in ("AVA", "AVB"):
         save_branch_grid(runs, branch, output, "raster")

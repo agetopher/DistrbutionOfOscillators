@@ -25,11 +25,11 @@ def muscle_traces(voltage):
     dorsal_indices = np.where(network.classes == 8)[0]
     ventral_indices = np.where(network.classes == 9)[0]
     dorsal = np.array(
-        [voltage[dorsal_indices[segment[dorsal_indices] == k]].mean(axis=0)
+        [voltage[dorsal_indices[segment[dorsal_indices] == k]].sum(axis=0)
          for k in range(N_SEGMENTS)]
     )
     ventral = np.array(
-        [voltage[ventral_indices[segment[ventral_indices] == k]].mean(axis=0)
+        [voltage[ventral_indices[segment[ventral_indices] == k]].sum(axis=0)
          for k in range(N_SEGMENTS)]
     )
     return dorsal_indices, ventral_indices, dorsal, ventral

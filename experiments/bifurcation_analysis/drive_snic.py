@@ -26,7 +26,7 @@ from drive_snic_tools import run  # noqa: E402
 
 def parse_args():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--beta", type=float, default=1.03)
+    parser.add_argument("--g-w", type=float, default=1.03)
     parser.add_argument(
         "--tau-w",
         type=float,
@@ -38,4 +38,4 @@ def parse_args():
 
 if __name__ == "__main__":
     arguments = parse_args()
-    run(beta=arguments.beta, tau_w=arguments.tau_w)
+    run(g_w=arguments.g_w, tau_w=arguments.tau_w)

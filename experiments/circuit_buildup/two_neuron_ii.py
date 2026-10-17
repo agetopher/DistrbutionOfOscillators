@@ -17,7 +17,7 @@ settings.reset_defaults()
 # Intentional legacy mutual-inhibition configuration.
 settings.G_syni = 0.5
 settings.k_syn = 0.5
-settings.beta = 0.2
+settings.g_w = 0.2
 settings.numCells = 2
 
 # Test synaptic gating variables
@@ -93,7 +93,7 @@ def run(Iapp=3, V0=-45.0, first_start=0.3, second_start=0.4, save=False):
     fig, axes = plt.subplots(3, 2, figsize=(10, 8))
     fig.suptitle(
         f"Mutual Inhibition  Iapp={Iapp} ]\n"
-        f"beta={settings.beta} nS/mV,  tau_w={settings.tau_w} ms",
+        f"g_w={settings.g_w} nS/mV,  tau_w={settings.tau_w} ms",
         fontsize=13
     )
 

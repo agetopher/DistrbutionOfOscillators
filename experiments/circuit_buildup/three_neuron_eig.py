@@ -19,7 +19,7 @@ settings.reset_defaults()
 settings.G_syne = 0.5
 settings.G_syni = 0.25
 settings.k_syn = 0.125
-settings.beta = 0.1
+settings.g_w = 0.1
 settings.G_gap = 0.0
 settings.numCells = 3
 
@@ -104,7 +104,7 @@ def run(Ion=3, V0=settings.L, save=False):
     fig, axes = plt.subplots(4, 1, figsize=(10, 10))
     fig.suptitle(
         f"Three Neurons \n"
-        f"beta={settings.beta} nS/mV,  tau_w={settings.tau_w} ms",
+        f"g_w={settings.g_w} nS/mV,  tau_w={settings.tau_w} ms",
         fontsize=13
     )
 

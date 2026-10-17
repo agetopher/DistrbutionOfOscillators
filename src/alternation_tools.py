@@ -128,7 +128,7 @@ def segment_limit_cycle(branch, drive, recovery_free_local, settle_ms=20000.0,
         raise RuntimeError(sol.message)
     keep = t >= settle_ms
     states = sol.y[:, keep].T
-    dorsal = sol.y[: segment.N_CELLS][segment.CLASSES == 8].mean(axis=0)[keep]
+    dorsal = sol.y[: segment.N_CELLS][segment.CLASSES == 8].sum(axis=0)[keep]
     peaks, _ = find_peaks(dorsal, prominence=10.0)
     if len(peaks) < 2:
         raise RuntimeError("segment does not oscillate; cannot build a biased start")

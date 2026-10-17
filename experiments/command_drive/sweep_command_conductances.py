@@ -45,7 +45,7 @@ def _phase_metrics(t, voltage, start, end):
     segments = np.arange(network.N_CELLS) // 17
 
     dorsal = np.array([
-        voltage[dorsal_indices[segments[dorsal_indices] == segment]][:, mask].mean(axis=0)
+        voltage[dorsal_indices[segments[dorsal_indices] == segment]][:, mask].sum(axis=0)
         for segment in range(6)
     ])
     centered = dorsal - dorsal.mean(axis=1, keepdims=True)
@@ -75,10 +75,10 @@ def _phase_metrics(t, voltage, start, end):
     for segment in range(6):
         dorsal_mean = voltage[
             dorsal_indices[segments[dorsal_indices] == segment]
-        ][:, mask].mean(axis=0)
+        ][:, mask].sum(axis=0)
         ventral_mean = voltage[
             ventral_indices[segments[ventral_indices] == segment]
-        ][:, mask].mean(axis=0)
+        ][:, mask].sum(axis=0)
         dv_phases.append(
             phase_difference(
                 time,

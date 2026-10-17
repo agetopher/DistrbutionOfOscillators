@@ -2,7 +2,7 @@
 
 Same protocol as experiments/whole_network/ggap_sweep_no_muscle_recovery.py (exact-rest start, AVA 3.0 /
 AVB 2.5 pA, 30 s, BDF, max step 2.5 ms, rtol 1e-6, atol 1e-8, first 50% discarded) with passive muscles.
-Wave metrics: NEW = phase of the fundamental of each segment's D-V signal (mean dorsal minus mean
+Wave metrics: NEW = phase of the fundamental of each segment's D-V signal (summed dorsal minus summed
 ventral muscle voltage) relative to segment 0, unwrapped along the body (graded_metrics.segment_phase_profile); OLD = peak-period +
 cross-correlation lag (wave_tools.summarize) recomputed on the passive traces.  Latching-without-w
 values are read from results/whole_network_ggap_sweep_no_muscle_recovery/ggap_sweep_summary.csv.

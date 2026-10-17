@@ -36,7 +36,7 @@ def build_ode():
             "memb(v)=if(v>vh)then(m4*(-v+vh))else("
             "if(v>=vt)then(m3*(v-vh)*(v-vt))else("
             "if(v>=vl)then(m2*(v-vl)*(v-vt))else(m1*(-v+vl))))\n"
-            "winf(v)=if(v>vt)then(beta*(v-vt))else(0)"
+            "winf(v)=if(v>vt)then(g_w*(v-vt))else(0)"
         ),
         (
             "b1(v)=m1*(-v+vl)\n"
@@ -47,7 +47,7 @@ def build_ode():
             "st(v)=0.5*(1+tanh((v-vt)/eps))\n"
             "sh(v)=0.5*(1+tanh((v-vh)/eps))\n"
             "memb(v)=b1(v)+sl(v)*(b2(v)-b1(v))+st(v)*(b3(v)-b2(v))+sh(v)*(b4(v)-b3(v))\n"
-            "winf(v)=0.5*beta*((v-vt)+sqrt((v-vt)^2+eps^2))"
+            "winf(v)=0.5*g_w*((v-vt)+sqrt((v-vt)^2+eps^2))"
         ),
     )
     return source

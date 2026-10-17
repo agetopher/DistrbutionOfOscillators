@@ -39,7 +39,7 @@ def _frequency(time, trace, prominence=8.0):
 
 def measure(branch, tau_w, drive=2.5, tf=30000.0, n_eval=6001):
     settings.reset_defaults()
-    settings.beta = 1.03
+    settings.g_w = 1.03
     settings.tau_w = float(tau_w)
     segment.configure()
 
@@ -49,7 +49,8 @@ def measure(branch, tau_w, drive=2.5, tf=30000.0, n_eval=6001):
     steady_voltage = voltage[:, keep]
 
     class_traces = np.array([
-        steady_voltage[segment.CLASSES == cell_class].mean(axis=0)
+        steady_voltage[segment.CLASSES == cell_class].sum(axis=0) if cell_class >= 8
+        else steady_voltage[segment.CLASSES == cell_class].mean(axis=0)  # muscles summed per side, neurons class-mean
         for cell_class in range(1, 10)
     ])
     class_amplitudes = np.ptp(class_traces, axis=1)
@@ -173,7 +174,7 @@ def plot(records, output):
     }
     fig.suptitle(
         fr"Single-segment recovery-timescale sensitivity "
-        fr"($\beta=1.03$, IAVA = {branch_drives['AVA']:g} pA, "
+        fr"($g_w=1.03$, IAVA = {branch_drives['AVA']:g} pA, "
         fr"IAVB = {branch_drives['AVB']:g} pA)",
         fontsize=13,
     )

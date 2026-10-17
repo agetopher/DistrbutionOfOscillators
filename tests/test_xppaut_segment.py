@@ -92,7 +92,7 @@ def test_expanded_xppaut_equations_match_python_rhs_numerically():
         + drive
     ) / settings.C
     xpp_recovery_dot = (
-        settings.beta * np.maximum(voltage - settings.T, 0.0) - recovery
+        settings.g_w * np.maximum(voltage - settings.T, 0.0) - recovery
     ) / settings.tau_w
 
     python_rhs = segment.rhs_vw(
@@ -116,6 +116,6 @@ def test_xppaut_defaults_match_python_settings():
     assert f"gsi={settings.G_syni:g}" in source
     assert f"ggap={settings.G_gap:g}" in source
     assert f"ksyn={settings.k_syn:g}" in source
-    assert f"beta={settings.beta:g}" in source
+    assert f"g_w={settings.g_w:g}" in source
     assert f"tauw={settings.tau_w:g}" in source
     assert source.count("'=") == 2 * segment.N_CELLS

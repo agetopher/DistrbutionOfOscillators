@@ -86,8 +86,8 @@ def main(argv=None):
         for j, g in enumerate(a.g_gaps):
             t, v = lookup[b, g, "passive"]
             ax = axes[i, j]
-            ax.plot(t / 1000, v[segment.CLASSES == 8].mean(0), color="#1f77b4", lw=.9)
-            ax.plot(t / 1000, v[segment.CLASSES == 9].mean(0), color="#d62728", lw=.9)
+            ax.plot(t / 1000, v[segment.CLASSES == 8].sum(0), color="#1f77b4", lw=.9)
+            ax.plot(t / 1000, v[segment.CLASSES == 9].sum(0), color="#d62728", lw=.9)
             ax.set_title(f"{b} G_gap={g:g}", fontsize=8)
     axes[0, 0].set_ylabel("passive muscle V (mV)\nblue dorsal / red ventral")
     fig.tight_layout()

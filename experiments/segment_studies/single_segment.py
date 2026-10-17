@@ -89,7 +89,7 @@ def run(IAVA=0.0, IAVB=0.0, tf=5000, save=False):
     fig.suptitle(
         f"Single Segment  IAVA={IAVA} pA (AS,DA,VA), IAVB={IAVB} pA (AS,DB,VB)\n"
         f"G_syne={settings.G_syne}, G_syni={settings.G_syni}, G_gap={settings.G_gap} nS  |  "
-        f"beta={settings.beta}, k_syn={settings.k_syn} ms",
+        f"g_w={settings.g_w}, k_syn={settings.k_syn} ms",
         fontsize=11
     )
 

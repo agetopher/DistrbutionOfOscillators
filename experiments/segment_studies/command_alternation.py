@@ -108,7 +108,7 @@ def plot(t, V, IA, IB, protocol=DEFAULT_PROTOCOL, D=2.5, save=True):
     ax[0].set_ylim(0, Dmax * 1.25)
     Dstr = f"D={da} pA" if da == db else f"IAVA={da}, IAVB={db} pA"
     ax[0].set_title(f"Alternating AVA/AVB with a co-activation block "
-                    f"(single segment, {Dstr}, β={settings.beta}, "
+                    f"(single segment, {Dstr}, g_w={settings.g_w}, "
                     f"τ_w={settings.tau_w} ms)")
     for nm, s, e in zip(names, starts, bounds):
         ax[0].text((s + e) / 2, Dmax * 1.05, nm, ha='center', fontsize=8,
@@ -122,8 +122,8 @@ def plot(t, V, IA, IB, protocol=DEFAULT_PROTOCOL, D=2.5, save=True):
     ax[1].set_ylabel('MN V (mV)')
     ax[1].legend(fontsize=8, loc='center left')
 
-    ax[2].plot(ts, V[dors].mean(0), color='saddlebrown', lw=1.1, label='dorsal muscle')
-    ax[2].plot(ts, V[vent].mean(0), color='teal',        lw=1.1, label='ventral muscle')
+    ax[2].plot(ts, V[dors].sum(0), color='saddlebrown', lw=1.1, label='dorsal muscle')
+    ax[2].plot(ts, V[vent].sum(0), color='teal',        lw=1.1, label='ventral muscle')
     ax[2].set_ylabel('muscle V (mV)')
     ax[2].set_xlabel('time (s)')
     ax[2].legend(fontsize=8, loc='center left')
@@ -150,7 +150,7 @@ def run(protocol=DEFAULT_PROTOCOL, D=2.7, dt=8.0, save=False):
     Dstr   = f"D={da} pA" if da == db else f"IAVA={da}, IAVB={db} pA"
     bounds = np.cumsum([d for _, d in protocol])
     starts = np.concatenate([[0.0], bounds[:-1]])
-    print(f"Single-segment command alternation  ({Dstr}, β={settings.beta}):")
+    print(f"Single-segment command alternation  ({Dstr}, g_w={settings.g_w}):")
     for (phase, _), s, e in zip(protocol, starts, bounds):
         seg = V[:, (t >= s + 2000.0) & (t <= e)]   # skip 2 s switch transient
         swing = float((seg.max(1) - seg.min(1)).max()) if seg.size else np.nan

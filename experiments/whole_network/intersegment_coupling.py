@@ -81,7 +81,7 @@ def segment_phase(t, V):
     """Per-segment dorsal-muscle phase lag vs segment 0 (ms), period-aware
     (cross-correlation restricted to ±half a period). Returns (lags[6], period)."""
     keep = t >= 0.5 * t[-1]
-    st = np.array([V[dm[seg[dm] == k]].mean(0)[keep] for k in range(6)])
+    st = np.array([V[dm[seg[dm] == k]].sum(0)[keep] for k in range(6)])
     st = st - st.mean(axis=1, keepdims=True)
     pk, _ = find_peaks(st[0], prominence=8.0)
     if len(pk) < 3:
@@ -163,7 +163,7 @@ def run(save=True):
 
     fig.suptitle("Inter-segment coupling SETS the travelling wave — weakening it "
                  "degrades the wave, it does not create one\n"
-                 f"Full 102-cell network, steady IAVA = 2.5 pA, β={settings.beta}, "
+                 f"Full 102-cell network, steady IAVA = 2.5 pA, g_w={settings.g_w}, "
                  f"τ_w={settings.tau_w} ms   (wave present at baseline, but weak)",
                  fontsize=12)
     fig.tight_layout(rect=[0.05, 0, 1, 0.94])

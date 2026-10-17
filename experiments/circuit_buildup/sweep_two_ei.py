@@ -32,7 +32,7 @@ Metrics:
 settings.reset_defaults()
 
 # Retain the EI-circuit recovery value being swept against historical results.
-settings.beta   = 0.2
+settings.g_w   = 0.2
 settings.numCells = 2
 
 # ── Simulation settings ───────────────────────────────────────────────────────
@@ -131,7 +131,7 @@ def run(save=False):
         f"Two-Neuron Exc-Inh Sweep — No Synaptic Fatigue  [Yuval]\n"
         f"Circuit: N0 –[exc]→ N1 –[inh]→ N0   (constant Iapp on N0 only)\n"
         f"Axes: G_syne (x) × G_syni (y), log scale  [0.01 – 1.0 nS]  |  "
-        f"k_syn={settings.k_syn},  beta={settings.beta},  tau_w={settings.tau_w} ms",
+        f"k_syn={settings.k_syn},  g_w={settings.g_w},  tau_w={settings.tau_w} ms",
         fontsize=10
     )
 
@@ -168,7 +168,7 @@ def run(save=False):
     if save:
         out = os.path.join(
             MEDIA_DIR,
-            f"sweep_two_EI_no_sf_yuval_beta{settings.beta}_tauw{settings.tau_w}.png"
+            f"sweep_two_EI_no_sf_yuval_gw{settings.g_w}_tauw{settings.tau_w}.png"
         )
         plt.savefig(out, dpi=150)
         print(f"Saved → {out}")

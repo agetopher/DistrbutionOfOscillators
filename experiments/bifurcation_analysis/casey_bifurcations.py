@@ -42,33 +42,33 @@ def main():
     started = datetime.now(timezone.utc).isoformat()
     settings.reset_defaults()
     settings.tau_w = 400.0
-    settings.beta = 1.03
+    settings.g_w = 1.03
     segment.configure()
     MEDIA.mkdir(exist_ok=True)
     parameters = {
-        "tau_w_ms": settings.tau_w, "beta_nS_per_mV": settings.beta,
+        "tau_w_ms": settings.tau_w, "g_w_nS_per_mV": settings.g_w,
         "k_syn_per_mV": settings.k_syn,
         "G_syne_nS": settings.G_syne, "G_syni_nS": settings.G_syni,
         "G_gap_nS": settings.G_gap,
     }
     timings = {}
     print(f"Baseline: {parameters}", flush=True)
-    for name in ("snic", "drive_stability", "beta_stability"):
+    for name in ("snic", "drive_stability", "gw_stability"):
         before = perf_counter()
         print(f"Starting {name}", flush=True)
         if name == "snic":
-            drive_snic_tools.run(beta=1.03, tau_w=400.0)
+            drive_snic_tools.run(g_w=1.03, tau_w=400.0)
         elif name == "drive_stability":
             records = [bif.analyze_stability(branch) for branch in ("AVA", "AVB")]
             bif.plot_stability(records, save=True)
         else:
-            records = [bif.analyze_beta(branch, drive=2.5)
+            records = [bif.analyze_g_w(branch, drive=2.5)
                        for branch in ("AVA", "AVB")]
-            bif.plot_beta_stability(records, save=True)
+            bif.plot_g_w_stability(records, save=True)
         if name != "snic":
             (MEDIA / f"bifurcation_{name}_results.json").write_text(
                 json.dumps(serializable({"parameters": parameters,
-                    "beta_is_swept": name == "beta_stability",
+                    "g_w_is_swept": name == "gw_stability",
                     "records": records}), indent=2, allow_nan=False) + "\n")
         plt.close("all")
         timings[name] = perf_counter() - before
@@ -76,13 +76,13 @@ def main():
     outputs = [
         "bifurcation_drive_snic_equilibrium.png", "bifurcation_drive_snic_cycles.png",
         "bifurcation_drive_snic_results.json", "bifurcation_stability_eigen.png",
-        "bifurcation_drive_stability_results.json", "bifurcation_beta_stability.png",
-        "bifurcation_beta_stability_results.json",
+        "bifurcation_drive_stability_results.json", "bifurcation_gw_stability.png",
+        "bifurcation_gw_stability_results.json",
     ]
     manifest = {"started_utc": started,
                 "finished_utc": datetime.now(timezone.utc).isoformat(),
                 "parameters": parameters, "elapsed_seconds": timings,
-                "beta_sweep": {"min": 0.8, "max": 2.0, "step": 0.02,
+                "g_w_sweep": {"min": 0.8, "max": 2.0, "step": 0.02,
                                "active_drive_pA": 2.5, "other_drive_pA": 0},
                 "sha256": {name: hashlib.sha256((MEDIA / name).read_bytes()).hexdigest()
                            for name in outputs}}

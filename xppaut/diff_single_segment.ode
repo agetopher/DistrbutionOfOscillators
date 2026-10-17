@@ -6,7 +6,7 @@
 # AUTO-facing command parameters come first
 par iava=0,iavb=0
 par gse=0.07,gsi=0.05,ggap=0.03
-par ksyn=0.25,beta=1.03,tauw=400
+par ksyn=0.25,g_w=1.03,tauw=400
 par cap=7,gmem=1,ere=0,eri=-100
 par vl=-70,vt=-45,vh=-35,vth=-52
 par m1=0.7,m2=0.0123456790123,m3=-0.0333333333333,m4=0.17
@@ -14,8 +14,8 @@ par m1=0.7,m2=0.0123456790123,m3=-0.0333333333333,m4=0.17
 # Differentiable cubic close to Yuval membrane current, 
 # differentiable recovery target (GeLU), and synaptic gate
 memb(v)=-0.001*(v-vl)*(v-vt)*(v-vh)
-# winf(v)=if(v>vt)then(beta*(v-vt))else(0)
-winf(v)=0.5*beta*(v-vt)*(1+tanh(sqrt(2/pi)*((v-vt)+0.044715*(v-vt)^3)))
+# winf(v)=if(v>vt)then(g_w*(v-vt))else(0)
+winf(v)=0.5*g_w*(v-vt)*(1+tanh(sqrt(2/pi)*((v-vt)+0.044715*(v-vt)^3)))
 gate(v)=1/(1+exp(-ksyn*(v-vth)))
 
 # Presynaptic activation. Fixed variables are evaluated in file order.

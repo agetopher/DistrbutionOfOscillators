@@ -30,7 +30,7 @@ target and muscle voltages for time-series inspection.
    **Initialconds → Last**.
 2. Open **File → AUTO**.
 3. Under **Parameter**, select the parameter to continue. Useful choices are
-   `iava`, `iavb`, `ksyn`, `beta`, `gse`, `gsi`, and `ggap`.
+   `iava`, `iavb`, `ksyn`, `g_w`, `gse`, `gsi`, and `ggap`.
 4. For an AVA drive diagram, choose `iava` as the main parameter and `v2` (DA)
    as the plotted variable. For AVB, use `iavb` and `v3` (DB). `v4` (DD) is a
    useful default for the zero-drive `ksyn` transition.
@@ -47,7 +47,7 @@ and start AUTO from that state. Near a SNIC, reduce `ds`/`dsmax` and increase
 Only one command branch should normally be active in a one-parameter drive
 continuation: hold `iavb=0` while varying `iava`, or vice versa. To continue a
 codimension-two curve, grab an `LP` or `HB`, choose **Two Param**, and select a
-second parameter such as `beta`, `ksyn`, or a conductance.
+second parameter such as `g_w`, `ksyn`, or a conductance.
 
 ## Regenerate after Python-model changes
 
