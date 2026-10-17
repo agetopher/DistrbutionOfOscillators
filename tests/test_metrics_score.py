@@ -73,7 +73,7 @@ def test_config_hashes():
         ScoreConfig(penalty=1.0)  # below the largest valid J_c
     with pytest.raises(ValueError):
         ScoreConfig(ui_gate="sometimes")
-    assert (c.rhythm_pp_mv, c.f_min_hz, c.min_cycles, c.alternation_threshold, c.unwrap_limit) == (5.0, 0.05, 2.0, 0.25, 0.4)
+    assert (c.rhythm_pp_mv, c.f_min_hz, c.min_cycles, c.alternation_threshold, c.unwrap_limit) == (15.0, 0.05, 2.0, 0.25, 0.4)
 
 
 def test_band_distance_and_ui_gate():

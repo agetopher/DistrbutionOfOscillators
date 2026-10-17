@@ -37,8 +37,8 @@ cycle_cv, n_cycles
     Peaks of segment 0's D-V signal (find_peaks, prominence >= max(0.5 x its peak-to-peak, 0.5 mV)); CV = s.d./mean of the
     inter-peak intervals (NaN with < 3 peaks); n_cycles = number of peaks.
 classification
-    'rhythm' if frequency_hz is finite, >= f_min_hz, not too_few_cycles and dv_fundamental_pp_mv >= rhythm_pp_mv (5.0; pending
-    decision); else 'latched' if any neuron's mean V exceeds T (tonic plateau), else 'silent'.
+    'rhythm' if frequency_hz is finite, >= f_min_hz, not too_few_cycles and dv_fundamental_pp_mv >= rhythm_pp_mv (15 mV on the summed
+    signal, Chris 2026-10-17); else 'latched' if any neuron's mean V exceeds T (tonic plateau), else 'silent'.
 """
 
 import hashlib
@@ -76,7 +76,7 @@ class ScoreConfig:
     duration_ms: float = 30000.0
     analysis_ms: float = 20000.0  # the last analysis_ms of the run are analysed
     f_min_hz: float = 0.05
-    rhythm_pp_mv: float = 5.0
+    rhythm_pp_mv: float = 15.0  # mV, summed D-V; = the old 5 mV on the 3-muscle mean
     detrend: str = "linear"
     min_cycles: float = 2.0
     alternation_threshold: float = 0.25
