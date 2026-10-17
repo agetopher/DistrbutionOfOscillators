@@ -158,3 +158,28 @@ E=-85,-100,-150: pulse at 50 % ISI changes timing <= 0.05 cycle; at 90 % ISI all
 **Part 3b.** `experiments/whole_network/einh_sweep.py`, out `results/einh_2026-10-17/whole_network/` (whole_network_einh.csv, whole_network_einh_kymograms.png). No neurons latch at any E_inh; 5-6 silent neurons under AVB and AVA at -85 (as at -100 AVB).
 Span (cycles) AVA / AVB: -50: +0.073 / -0.124; -85: +0.008 / -0.244; -100: -0.212 / -0.256 (= reference); -150: -0.200 / -0.296. Segment D-V frequencies locked (<2 % spread) in all rows except AVA at -100 (spread 7.9 %, 0.878 -> 0.812 Hz head to tail).
 Open: 3a grid title slightly clipped; no automated tests for the two new scripts.
+
+## 2026-10-17 — Core rewrite (branch `core-rewrite`, from hpc c30b47e; tag `pre-rewrite` at c30b47e, local)
+Brief: `docs/briefs/2026-10-17_core_rewrite.md`. Built `src/model.py` (frozen `Params`, connectivity, `System`: RHS + sparse analytic Jacobian with a fixed
+CSC pattern), `src/simulate.py` (canonical protocol), `src/metrics.py` (campaign metrics merged with the phasor code from graded_metrics/wave_tools, plus
+`ScoreConfig` and hashes), `src/score.py` (score/rerun/objective/ensemble), `run_campaign.py`, `scripts/wulver_array.sh` (untested), `scripts/acceptance/*`.
+Moved to `archive/` (git mv, history kept): `experiments/`, all other `src/` modules incl. `src/campaign/`, and all old tests; `archive/data` -> `../data` symlink so
+`archive/src/network.py` loads; `pytest.ini` runs `tests/` only. `xppaut/` untouched (its generators now need `archive/src` on PYTHONPATH).
+Acceptance (all machine-loaded, load avg 13-35, single-thread BLAS; outputs in the worktree's `results/core_rewrite_2026-10-17/`):
+1. RHS vs archived `campaign.model` RHS, 20 random states x 5 parameter sets (default; rich all-features; rich+gating; clipped raw gradient + placement; no-w) x 2 commands x E_inh
+   {-100, -85}: all within rtol 1e-10; sparse Jacobian equals the archived dense analytic Jacobian (1e-10) and central finite differences (rtol 1e-4). `tests/test_equivalence.py` (24 tests, includes metrics vs archived metrics on the same traces).
+2. AVB control, 30 s, first half discarded: -0.25574 (reference -0.255736), |diff| 4e-6.
+3. AVA ensemble (6 'perturb' starts, seeds 1-6, +-1e-6 mV; 30/60/90 s runs, second half analysed; same new metrics on both): span mean +- sd (min..max), f
+   old 30 s -0.247 +- 0.040 (-0.332..-0.215) f 0.865; new -0.276 +- 0.048 (-0.344..-0.214) f 0.857
+   old 60 s -0.076 +- 0.183 (-0.322..+0.282) f 0.878; new -0.254 +- 0.180 (-0.608..-0.099) f 0.869
+   old 90 s -0.020 +- 0.236 (-0.209..+0.493) f 0.876; new -0.092 +- 0.073 (-0.171..+0.061) f 0.873. Distributions overlap; AVA is irregular (span depends on window and start). Nothing tuned.
+   The single exact-rest AVA control row is NOT reproduced by one run (old -0.212, new -0.328 at 15 s analysis), same as the known thread/solver sensitivity; not pinned in tests.
+4. Pilot rerun (`scripts/acceptance/pilot_rerun.py`, 10 pilot files, 20 AVB + 10 AVA rows, same ic and config as stored; `p_beta` read as g_w): AVB all 20 classifications agree, max |d span| 0.009, median 0,
+   max |d f| 6e-5, dv_fundamental_pp new/old = 3.000 median (2.994..3.008, the mean -> sum D-V change). AVA: 10/10 classes agree, median |d span| 0.0007, max 0.12 (irregular rows).
+5. Speed, one 30 s run, 1 thread, median of 3, old default (FD Jacobian) vs core: AVA 13.69 s -> 6.03 s (2.27x), AVB 16.74 s -> 6.55 s (2.56x). Remaining time is solver Python overhead (~94k RHS calls of ~26 us).
+6. Lines of Python/shell outside `archive/`: before 20564 (experiments 12359, src 5728, tests 2253, xppaut 224); after ~1870 (src 1092, tests ~380, run_campaign 95, scripts ~190, xppaut 224).
+7. Tests: fast 43 passed / 2 skipped; `DOO_SLOW=1` 45 passed. README rewritten.
+Dropped: `settings` globals, `functions.py` (membrane equations folded into `model`), smooth/differentiable models, synaptic fatigue SF, the 'fast' flag and 'legacy' frequency rule/`LEGACY_10_5` (so `ScoreConfig` has no `fast`/`frequency_rule`
+fields: **metric/objective hashes of the new code differ from every earlier row**), `score_with_traces` (use `rerun(save_traces=True)`), `pilot_tools` (archived), the `ui` fallback in `ui_term`, per-segment `dv_phase_per_segment` output.
+Added: `E_inh` as a `Params` field (default -100; new column `p_E_inh`); `beta` is `g_w` throughout; blank table cells = default and placement `none` = no neuron keeps w (run_campaign).
+Open: default `analysis_ms` stays 20 s (ScoreConfig), so the default AVB span is -0.2533 vs -0.2557 at the 15 s canonical window; `rhythm_pp_mv` still 5.0 (pending Chris).
