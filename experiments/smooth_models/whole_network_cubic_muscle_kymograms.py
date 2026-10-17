@@ -209,7 +209,7 @@ def save_data(runs, output, args):
         writer.writeheader()
         writer.writerows(rows)
     payload = {
-        "model": "cubic membrane plus beta-scaled GELU recovery",
+        "model": "cubic membrane plus g_w-scaled GELU recovery",
         "parameters": {
             "drive_pA": {run["branch"]: run["summary"]["drive_pA"] for run in runs},
             "initial_voltage_mv": settings.L,
@@ -223,7 +223,7 @@ def save_data(runs, output, args):
             "G_syne": settings.G_syne,
             "G_syni": settings.G_syni,
             "G_gap": settings.G_gap,
-            "beta": settings.beta,
+            "g_w": settings.g_w,
             "tau_w_ms": settings.tau_w,
             "k_syn": settings.k_syn,
         },

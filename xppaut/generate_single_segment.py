@@ -77,7 +77,7 @@ def build_ode():
         ),
         (
             f"par ksyn={_number(settings.k_syn)},"
-            f"beta={_number(settings.beta)},tauw={_number(settings.tau_w)}"
+            f"g_w={_number(settings.g_w)},tauw={_number(settings.tau_w)}"
         ),
         (
             f"par cap={_number(settings.C)},gmem={_number(settings.g)},"
@@ -98,7 +98,7 @@ def build_ode():
             "if(v>=vt)then(m3*(v-vh)*(v-vt))else("
             "if(v>=vl)then(m2*(v-vl)*(v-vt))else(m1*(-v+vl))))"
         ),
-        "winf(v)=if(v>vt)then(beta*(v-vt))else(0)",
+        "winf(v)=if(v>vt)then(g_w*(v-vt))else(0)",
         "gate(v)=1/(1+exp(-ksyn*(v-vth)))",
         "",
         "# Presynaptic activation. Fixed variables are evaluated in file order.",

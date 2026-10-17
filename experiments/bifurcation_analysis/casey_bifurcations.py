@@ -42,11 +42,11 @@ def main():
     started = datetime.now(timezone.utc).isoformat()
     settings.reset_defaults()
     settings.tau_w = 400.0
-    settings.beta = 1.03
+    settings.g_w = 1.03
     segment.configure()
     MEDIA.mkdir(exist_ok=True)
     parameters = {
-        "tau_w_ms": settings.tau_w, "beta_nS_per_mV": settings.beta,
+        "tau_w_ms": settings.tau_w, "g_w_nS_per_mV": settings.g_w,
         "k_syn_per_mV": settings.k_syn,
         "G_syne_nS": settings.G_syne, "G_syni_nS": settings.G_syni,
         "G_gap_nS": settings.G_gap,
@@ -57,7 +57,7 @@ def main():
         before = perf_counter()
         print(f"Starting {name}", flush=True)
         if name == "snic":
-            drive_snic_tools.run(beta=1.03, tau_w=400.0)
+            drive_snic_tools.run(g_w=1.03, tau_w=400.0)
         elif name == "drive_stability":
             records = [bif.analyze_stability(branch) for branch in ("AVA", "AVB")]
             bif.plot_stability(records, save=True)

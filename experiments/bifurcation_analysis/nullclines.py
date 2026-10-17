@@ -12,7 +12,7 @@ Phase-plane nullclines for the single Yuval neuron with recovery variable w.
 
 The (V, w) dynamics are
     C  dV/dt = g f(V) - w + Iapp
-    tau_w dw/dt = w_inf(V) - w,        w_inf(V) = beta * max(V - T, 0)
+    tau_w dw/dt = w_inf(V) - w,        w_inf(V) = g_w * max(V - T, 0)
 
 so the nullclines in the (V, w) plane are
     V-nullcline (dV/dt = 0):  w = g f(V) + Iapp
@@ -23,13 +23,13 @@ from the Jacobian (filled = stable, open = unstable node/spiral, x = saddle).
 
 Two views:
   'nullclines' — interactive phase plane (w vs V); sliders move the V-nullcline
-                 up/down via Iapp and change the w-nullcline slope beta.
+                 up/down via Iapp and change the w-nullcline slope g_w.
   'fw'         — f(V) and w_inf(V) plotted against V on one pane.
 
 Usage:
   run()                          # default: 'nullclines' phase plane
   run('nullclines', Iapp=2.0)    # start with Iapp = 2
-  run('fw', beta=0.5)            # f(V) and w_inf(V) together
+  run('fw', g_w=0.5)            # f(V) and w_inf(V) together
 """
 
 settings.reset_defaults()
@@ -67,18 +67,18 @@ def compute_fV(mem):
     return np.array([f_scalar(v, mem) for v in V_range])
 
 
-def w_inf(mem, beta):
-    """w-nullcline: w_inf(V) = beta * max(V - T, 0)."""
-    return beta * np.maximum(V_range - mem['T'], 0.0)
+def w_inf(mem, g_w):
+    """w-nullcline: w_inf(V) = g_w * max(V - T, 0)."""
+    return g_w * np.maximum(V_range - mem['T'], 0.0)
 
 
-def fixed_points(mem, fV, Iapp, beta):
+def fixed_points(mem, fV, Iapp, g_w):
     """
     Intersections of the V-nullcline (w = g f(V) + Iapp) and the w-nullcline
     (w = w_inf(V)). Returns (V*, w*, kind) with kind in {'stable','unstable','saddle'}.
     """
     v_null = settings.g * fV + Iapp
-    w_null = w_inf(mem, beta)
+    w_null = w_inf(mem, g_w)
     diff   = v_null - w_null
 
     fprime = np.gradient(fV, V_range)   # f'(V) over the grid
@@ -96,7 +96,7 @@ def fixed_points(mem, fV, Iapp, beta):
 
         w_star  = np.interp(v_star, V_range, w_null)
         fp      = np.interp(v_star, V_range, fprime)
-        wp      = beta if v_star > mem['T'] else 0.0
+        wp      = g_w if v_star > mem['T'] else 0.0
 
         # Jacobian of (dV/dt, dw/dt)
         trace = settings.g * fp / settings.C - 1.0 / settings.tau_w
@@ -121,16 +121,16 @@ def _vlines(ax, mem):
         ax.axvline(vline, color=color, linestyle=":", linewidth=1.1, alpha=0.6, label=label)
 
 
-def plot_fw(beta=0.2, save=False):
+def plot_fw(g_w=0.2, save=False):
     """f(V) and the recovery nullcline w_inf(V) on the same pane (vs V)."""
     mem = dict(BASELINE_MEMBRANE)
     fV  = compute_fV(mem)
-    wV  = w_inf(mem, beta)
+    wV  = w_inf(mem, g_w)
 
     fig, ax = plt.subplots(figsize=(8, 5))
     ax.plot(V_range, fV, color="black", linewidth=2.0, label="f(V)", zorder=3)
     ax.plot(V_range, wV, color="crimson", linewidth=2.0,
-            label=f"w_inf(V)  (beta={beta:.4g})", zorder=3)
+            label=f"w_inf(V)  (g_w={g_w:.4g})", zorder=3)
     ax.axhline(0, color="gray", linewidth=0.8, linestyle="--")
     _vlines(ax, mem)
 
@@ -146,7 +146,7 @@ def plot_fw(beta=0.2, save=False):
     plt.show()
 
 
-def plot_nullclines(Iapp=0.0, beta=0.2, save=False):
+def plot_nullclines(Iapp=0.0, g_w=0.2, save=False):
     """Interactive (V, w) phase plane: V- and w-nullclines with fixed points."""
     mem = dict(BASELINE_MEMBRANE)
     fV  = compute_fV(mem)
@@ -177,7 +177,7 @@ def plot_nullclines(Iapp=0.0, beta=0.2, save=False):
     ax_iapp = fig.add_axes([0.18, 0.10, 0.65, 0.035])
     ax_beta = fig.add_axes([0.18, 0.04, 0.65, 0.035])
     s_iapp = Slider(ax_iapp, "Iapp", IAPP_MIN, IAPP_MAX, valinit=Iapp, valstep=0.1)
-    s_beta = Slider(ax_beta, "beta", BETA_MIN, BETA_MAX, valinit=beta, valstep=0.05)
+    s_beta = Slider(ax_beta, "g_w", BETA_MIN, BETA_MAX, valinit=g_w, valstep=0.05)
 
     def update(_=None):
         I = s_iapp.val
@@ -193,7 +193,7 @@ def plot_nullclines(Iapp=0.0, beta=0.2, save=False):
             sc.set_offsets(np.array(by[key]) if by[key] else np.empty((0, 2)))
 
         summary = ", ".join(f"V*={v:.1f} ({k})" for v, _, k in pts) if pts else "none"
-        ax.set_title(f"Phase plane  Iapp={I:+.1f}, beta={b:.2g}    fixed points: {summary}")
+        ax.set_title(f"Phase plane  Iapp={I:+.1f}, g_w={b:.2g}    fixed points: {summary}")
         fig.canvas.draw_idle()
 
     s_iapp.on_changed(update)
@@ -215,8 +215,8 @@ def run(plot='nullclines', **kwargs):
         'nullclines' — interactive (V, w) phase plane (default).
         'fw'         — f(V) and w_inf(V) vs V on one pane.
     **kwargs
-        Forwarded: plot_nullclines(Iapp=..., beta=..., save=...)
-        or plot_fw(beta=..., save=...).
+        Forwarded: plot_nullclines(Iapp=..., g_w=..., save=...)
+        or plot_fw(g_w=..., save=...).
     """
     if plot == 'fw':
         plot_fw(**kwargs)
@@ -227,4 +227,4 @@ def run(plot='nullclines', **kwargs):
 
 
 if __name__ == "__main__":
-    run('nullclines', Iapp=0.0, beta=1.0, save=False)
+    run('nullclines', Iapp=0.0, g_w=1.0, save=False)

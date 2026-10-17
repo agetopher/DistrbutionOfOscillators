@@ -23,7 +23,7 @@ def test_recovery_target_is_zero_below_threshold():
 
     np.testing.assert_allclose(
         w_inf_vec(voltage),
-        np.array([0.0, 0.0, settings.beta * 5.0]),
+        np.array([0.0, 0.0, settings.g_w * 5.0]),
     )
 
 
@@ -39,14 +39,14 @@ def test_synaptic_fatigue_depletes_and_recovers():
 
 
 def test_reset_defaults_restores_learned_baseline_and_clears_circuit_state():
-    settings.beta = 0.2
+    settings.g_w = 0.2
     settings.G_gap = 0.0
     settings.numCells = 17
     settings.E_conn = np.eye(17)
 
     settings.reset_defaults()
 
-    assert settings.beta == 1.03
+    assert settings.g_w == 1.03
     assert settings.G_syne == 0.07
     assert settings.G_syni == 0.05
     assert settings.G_gap == 0.03

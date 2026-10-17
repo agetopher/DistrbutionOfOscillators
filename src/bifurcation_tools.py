@@ -367,7 +367,7 @@ def analyze_stability(branch, drive_max=6.0, verbose=True):
                upper_rec=upper_rec, scaling=scaling, env=env)
 
     if verbose:
-        print(f"\n=== {branch} branch  (beta={settings.beta}, tau_w={settings.tau_w}) ===")
+        print(f"\n=== {branch} branch  (g_w={settings.g_w}, tau_w={settings.tau_w}) ===")
         print(f"  lower edge : SNIC / saddle-node at I_SN = {I_SN:.3f} pA")
         if scaling is not None and not np.isnan(scaling['snic_r2']):
             ts = scaling['Tsqrt']
@@ -384,10 +384,10 @@ def analyze_stability(branch, drive_max=6.0, verbose=True):
     return res
 
 
-# ── β-sweep analysis (recovery slope at fixed command drive) ─────────────────────
-# Sweeping beta at fixed drive crosses a *different* onset than sweeping drive:
+# ── g_w-sweep analysis (recovery slope at fixed command drive) ─────────────────────
+# Sweeping g_w at fixed drive crosses a *different* onset than sweeping drive:
 # the fixed point does not annihilate, it loses stability through a Hopf. The
-# same reduced-(V,w) machinery applies, now stepping settings.beta.
+# same reduced-(V,w) machinery applies, now stepping settings.g_w.
 
 def fft_fundamental(trace, dt_ms, fmin=0.2, fmax=8.0):
     """Fundamental frequency (Hz) of a trace via the windowed FFT peak in
@@ -413,14 +413,14 @@ def beta_fixed_point_branch(branch, betas, drive):
     the trajectory rests at the fixed point)."""
     rec = dict(branch=branch, betas=np.asarray(betas, float), drive=drive,
                activity=[], max_re=[], lead_im=[], n_unstable=[], exists=[])
-    saved = settings.beta
+    saved = settings.g_w
     try:
-        settings.beta = float(betas[0])
+        settings.g_w = float(betas[0])
         t, V = simulate_Vw(branch, drive, 20000.0, 1000)
         x = np.concatenate([V[:, -1],
-                            settings.beta * np.maximum(V[:, -1] - settings.T, 0.0)])
+                            settings.g_w * np.maximum(V[:, -1] - settings.T, 0.0)])
         for be in betas:
-            settings.beta = float(be)
+            settings.g_w = float(be)
             I = _drive_along(branch, drive)
             sol = equilibrium(I, x)
             if sol is None:
@@ -437,7 +437,7 @@ def beta_fixed_point_branch(branch, betas, drive):
             rec['n_unstable'].append(int((ev.real > 1e-9).sum()))
             rec['exists'].append(True)
     finally:
-        settings.beta = saved
+        settings.g_w = saved
     for k in ('activity', 'max_re', 'lead_im', 'n_unstable', 'exists'):
         rec[k] = np.asarray(rec[k])
     return rec
@@ -445,14 +445,14 @@ def beta_fixed_point_branch(branch, betas, drive):
 
 def beta_oscillation_branch(branch, betas, drive, tf=25000.0, n_eval=4000,
                             prominence=PROMINENCE):
-    """Per-beta up-sweep from rest at fixed drive: driven-cell mean-voltage
+    """Per-g_w up-sweep from rest at fixed drive: driven-cell mean-voltage
     envelope, oscillation count, and the dominant cell's FFT frequency."""
     rec = dict(branch=branch, betas=np.asarray(betas, float), drive=drive,
                vmin=[], vmax=[], oscillates=[], n_osc=[], freq=[])
-    saved = settings.beta
+    saved = settings.g_w
     try:
         for be in betas:
-            settings.beta = float(be)
+            settings.g_w = float(be)
             t, V = simulate_Vw(branch, drive, tf, n_eval)
             keep = t >= 0.4 * tf
             tt = t[keep]
@@ -470,14 +470,14 @@ def beta_oscillation_branch(branch, betas, drive, tf=25000.0, n_eval=4000,
             rec['n_osc'].append(n_osc)
             rec['freq'].append(freq)
     finally:
-        settings.beta = saved
+        settings.g_w = saved
     for k in ('vmin', 'vmax', 'oscillates', 'n_osc', 'freq'):
         rec[k] = np.asarray(rec[k])
     return rec
 
 
 def analyze_beta(branch, drive=2.5, betas=None, verbose=True):
-    """β-sweep at fixed command drive: fixed-point stability (Hopf), oscillation
+    """g_w-sweep at fixed command drive: fixed-point stability (Hopf), oscillation
     envelope/frequency, and the fold-of-cycles onset. Returns a results dict.
 
     `betas` should start below the oscillation onset so the fixed-point seed is
@@ -496,19 +496,19 @@ def analyze_beta(branch, drive=2.5, betas=None, verbose=True):
             beta_hopf = float(betas[i - 1] + (betas[i] - betas[i - 1])
                               * (-re[i - 1]) / (re[i] - re[i - 1]))
             break
-    # fold of cycles: first beta (from rest) that oscillates
+    # fold of cycles: first g_w (from rest) that oscillates
     osc_idx = np.where(env['n_osc'] > 0)[0]
     beta_onset = float(betas[osc_idx[0]]) if osc_idx.size else np.nan
 
     res = dict(branch=branch, drive=drive, betas=betas, fp=fp, env=env,
                beta_hopf=beta_hopf, beta_onset=beta_onset)
     if verbose:
-        print(f"\n=== {branch} β-sweep  (I{branch}={drive} pA fixed) ===")
-        print(f"  fixed-point Hopf (complex pair Re→0) : β = {beta_hopf:.3f}")
-        print(f"  oscillation onset from rest          : β = {beta_onset:.3f}")
+        print(f"\n=== {branch} g_w-sweep  (I{branch}={drive} pA fixed) ===")
+        print(f"  fixed-point Hopf (complex pair Re→0) : g_w = {beta_hopf:.3f}")
+        print(f"  oscillation onset from rest          : g_w = {beta_onset:.3f}")
         if (not np.isnan(beta_hopf) and not np.isnan(beta_onset)
                 and beta_onset < beta_hopf - 1e-6):
-            print(f"  => SUBCRITICAL Hopf: bistable window β ∈ "
+            print(f"  => SUBCRITICAL Hopf: bistable window g_w ∈ "
                   f"[{beta_onset:.3f}, {beta_hopf:.3f}] — a stable fixed point "
                   f"coexists with the limit cycle")
     return res
@@ -840,7 +840,7 @@ def plot_branches(pairs, save=False):
     fig.suptitle(
         "Single-segment bifurcation with hysteresis (up vs down sweep)\n"
         f"G_syne={settings.G_syne}, G_syni={settings.G_syni}, G_gap={settings.G_gap} nS  |  "
-        f"beta={settings.beta}, tau_w={settings.tau_w} ms, k_syn={settings.k_syn} /mV",
+        f"g_w={settings.g_w}, tau_w={settings.tau_w} ms, k_syn={settings.k_syn} /mV",
         fontsize=11)
     fig.tight_layout(rect=[0, 0, 1, 0.95])
 
@@ -908,7 +908,7 @@ def plot_bifurcation(recs, save=False):
     fig.suptitle(
         "Single-segment bifurcation diagram (each point from rest, no hysteresis)\n"
         f"G_syne={settings.G_syne}, G_syni={settings.G_syni}, G_gap={settings.G_gap} nS  |  "
-        f"beta={settings.beta}, tau_w={settings.tau_w} ms, k_syn={settings.k_syn} /mV",
+        f"g_w={settings.g_w}, tau_w={settings.tau_w} ms, k_syn={settings.k_syn} /mV",
         fontsize=11)
     fig.tight_layout(rect=[0, 0, 1, 0.95])
 
@@ -920,15 +920,15 @@ def plot_bifurcation(recs, save=False):
 
 
 def plot_beta_stability(results, save=False):
-    """β-sweep stability diagram at fixed command drive (one column per branch),
-    all rows sharing the β axis.
+    """g_w-sweep stability diagram at fixed command drive (one column per branch),
+    all rows sharing the g_w axis.
 
     Row 0 — the fixed point's driven-cell mean V (solid = stable, dashed =
       unstable) with the simulated oscillation envelope; the Hopf, the
       fold-of-cycles onset, and the bistable window between them are marked.
-    Row 1 — leading-eigenvalue real part vs β: a complex pair crossing 0 is the
+    Row 1 — leading-eigenvalue real part vs g_w: a complex pair crossing 0 is the
       (subcritical) Hopf.
-    Row 2 — oscillation frequency (FFT fundamental) vs β."""
+    Row 2 — oscillation frequency (FFT fundamental) vs g_w."""
     fig, axes = plt.subplots(3, len(results), figsize=(6.2 * len(results), 11),
                              squeeze=False)
 
@@ -945,10 +945,10 @@ def plot_beta_stability(results, save=False):
                            label='bistable window')
             if not np.isnan(bO):
                 ax.axvline(bO, color='crimson', ls='--', lw=1.1,
-                           label=f'cycle onset  β={bO:.2f}')
+                           label=f'cycle onset  g_w={bO:.2f}')
             if not np.isnan(bH):
                 ax.axvline(bH, color='darkorange', ls='--', lw=1.1,
-                           label=f'Hopf  β={bH:.2f}')
+                           label=f'Hopf  g_w={bH:.2f}')
 
         # Row 0 — fixed-point branch + oscillation envelope
         ax = axes[0][col]
@@ -974,21 +974,21 @@ def plot_beta_stability(results, save=False):
         if not np.isnan(bH):
             ax.axvline(bH, color='darkorange', ls='--', lw=1.1)
         ax.set_ylabel("max Re(eigenvalue)  (1/ms)")
-        ax.set_xlabel("recovery slope β (nS/mV)")
+        ax.set_xlabel("recovery slope g_w (nS/mV)")
         ax.set_title("fixed-point stability (Hopf where a complex pair Re→0)")
 
-        # Row 2 — oscillation frequency vs β
+        # Row 2 — oscillation frequency vs g_w
         ax = axes[2][col]
         good = np.isfinite(env['freq'])
         ax.plot(b[good], env['freq'][good], 'o-', color='steelblue', ms=3, lw=0.9)
         mark(ax)
         ax.set_ylim(bottom=0)
         ax.set_ylabel("oscillation frequency f (Hz, FFT)")
-        ax.set_xlabel("recovery slope β (nS/mV)")
-        ax.set_title("frequency vs β")
+        ax.set_xlabel("recovery slope g_w (nS/mV)")
+        ax.set_title("frequency vs g_w")
 
     fig.suptitle(
-        "Single-segment β-sweep at fixed command drive (reduced (V,w) analysis)\n"
+        "Single-segment g_w-sweep at fixed command drive (reduced (V,w) analysis)\n"
         f"G_syne={settings.G_syne}, G_syni={settings.G_syni}, G_gap={settings.G_gap} nS  |  "
         f"tau_w={settings.tau_w} ms, k_syn={settings.k_syn} /mV",
         fontsize=11)
@@ -1003,7 +1003,7 @@ def plot_beta_stability(results, save=False):
 
 def _plot_equilibrium_branch(ax, rec, **kw):
     """Plot an equilibrium branch: solid where stable, dashed where unstable.
-    The swept axis is rec['drives'] (drive sweep) or rec['betas'] (β sweep)."""
+    The swept axis is rec['drives'] (drive sweep) or rec['betas'] (g_w sweep)."""
     x = rec['betas'] if 'betas' in rec else rec['drives']
     V, nu = rec['activity'], rec['n_unstable']
     ex = rec['exists']
@@ -1123,7 +1123,7 @@ def plot_stability(results, save=False):
     fig.suptitle(
         "Single-segment bifurcation type & location (reduced (V,w) equilibrium analysis)\n"
         f"G_syne={settings.G_syne}, G_syni={settings.G_syni}, G_gap={settings.G_gap} nS  |  "
-        f"beta={settings.beta}, tau_w={settings.tau_w} ms, k_syn={settings.k_syn} /mV",
+        f"g_w={settings.g_w}, tau_w={settings.tau_w} ms, k_syn={settings.k_syn} /mV",
         fontsize=11)
     fig.tight_layout(rect=[0, 0, 1, 0.96])
 

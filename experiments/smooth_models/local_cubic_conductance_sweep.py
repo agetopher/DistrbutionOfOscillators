@@ -283,7 +283,7 @@ def save_summary(results, values, output, args):
         ),
     )
     payload = {
-        "model": "whole-animal cubic membrane plus beta-scaled GELU recovery",
+        "model": "whole-animal cubic membrane plus g_w-scaled GELU recovery",
         "design": {
             "baseline_nS": BASELINE,
             "step_nS": args.step,

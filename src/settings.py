@@ -4,7 +4,7 @@ The defaults represent the current robust single-segment/full-network baseline:
 
 * the Yuval piecewise membrane model;
 * the command-driven conductances used for the travelling-wave result;
-* ``beta=1.03``, just beyond the beta-bistable window identified by the
+* ``g_w=1.03``, just beyond the g_w-bistable window identified by the
   reduced-system bifurcation analysis.
 
 Experiments may override individual module attributes after importing this
@@ -45,7 +45,7 @@ SYNAPSE_DEFAULTS = {
 # Slow variables ---------------------------------------------------------------
 
 RECOVERY_DEFAULTS = {
-    "beta": 1.03,      # pA/mV (= nS), recovery-target slope
+    "g_w": 1.03,      # pA/mV (= nS), recovery-target slope
     "tau_w": 400.0,    # ms, recovery time scale
     "a": 0.000035,     # synaptic-fatigue depletion rate
     "b": 0.005,        # synaptic-fatigue recovery rate

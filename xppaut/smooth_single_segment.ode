@@ -7,7 +7,7 @@
 # AUTO-facing command parameters come first.
 par iava=0,iavb=0
 par gse=0.07,gsi=0.05,ggap=0.03
-par ksyn=0.25,beta=1.03,tauw=400
+par ksyn=0.25,g_w=1.03,tauw=400
 par cap=7,gmem=1,ere=0,eri=-100
 par vl=-70,vt=-45,vh=-35,vth=-52
 par m1=0.7,m2=0.0123456790123,m3=-0.0333333333333,m4=0.17
@@ -22,7 +22,7 @@ sl(v)=0.5*(1+tanh((v-vl)/eps))
 st(v)=0.5*(1+tanh((v-vt)/eps))
 sh(v)=0.5*(1+tanh((v-vh)/eps))
 memb(v)=b1(v)+sl(v)*(b2(v)-b1(v))+st(v)*(b3(v)-b2(v))+sh(v)*(b4(v)-b3(v))
-winf(v)=0.5*beta*((v-vt)+sqrt((v-vt)^2+eps^2))
+winf(v)=0.5*g_w*((v-vt)+sqrt((v-vt)^2+eps^2))
 gate(v)=1/(1+exp(-ksyn*(v-vth)))
 
 # Presynaptic activation. Fixed variables are evaluated in file order.

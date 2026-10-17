@@ -69,7 +69,7 @@ def plot(t, V, IA, IB, protocol=DEFAULT_PROTOCOL, D=2.5, save=True):
     ax[0].set_ylim(0, Dmax * 1.25)
     Dstr = f"D={da} pA" if da == db else f"IAVA={da}, IAVB={db} pA"
     ax[0].set_title(f"Full network alternating AVA/AVB  (N={N}, {Dstr}, "
-                    f"β={settings.beta}, τ_w={settings.tau_w} ms, G_gap={settings.G_gap}"
+                    f"g_w={settings.g_w}, τ_w={settings.tau_w} ms, G_gap={settings.G_gap}"
                     f"{', muscles without w' if MUSCLES_WITHOUT_RECOVERY is not None else ''})")
 
     for a, idx, nm in ((ax[1], dor, 'Dorsal'), (ax[2], ven, 'Ventral')):
@@ -100,7 +100,7 @@ def run(protocol=DEFAULT_PROTOCOL, D=2.5, dt=20.0, save=True):
     Dstr   = f"D={da} pA" if da == db else f"IAVA={da}, IAVB={db} pA"
     bounds = np.cumsum([d for _, d in protocol])
     starts = np.concatenate([[0.0], bounds[:-1]])
-    print(f"Full-network command alternation  ({Dstr}, β={settings.beta}, G_gap={settings.G_gap}, "
+    print(f"Full-network command alternation  ({Dstr}, g_w={settings.g_w}, G_gap={settings.G_gap}, "
           f"muscle recovery {'removed' if MUSCLES_WITHOUT_RECOVERY is not None else 'kept'}):")
     for (phase, _), s, e in zip(protocol, starts, bounds):
         _, slope = wave_gradient(t, V, s, e, dt)

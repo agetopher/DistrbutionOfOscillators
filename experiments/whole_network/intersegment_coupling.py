@@ -163,7 +163,7 @@ def run(save=True):
 
     fig.suptitle("Inter-segment coupling SETS the travelling wave — weakening it "
                  "degrades the wave, it does not create one\n"
-                 f"Full 102-cell network, steady IAVA = 2.5 pA, β={settings.beta}, "
+                 f"Full 102-cell network, steady IAVA = 2.5 pA, g_w={settings.g_w}, "
                  f"τ_w={settings.tau_w} ms   (wave present at baseline, but weak)",
                  fontsize=12)
     fig.tight_layout(rect=[0.05, 0, 1, 0.94])

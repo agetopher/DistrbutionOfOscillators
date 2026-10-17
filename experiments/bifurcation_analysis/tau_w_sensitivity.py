@@ -39,7 +39,7 @@ def _frequency(time, trace, prominence=8.0):
 
 def measure(branch, tau_w, drive=2.5, tf=30000.0, n_eval=6001):
     settings.reset_defaults()
-    settings.beta = 1.03
+    settings.g_w = 1.03
     settings.tau_w = float(tau_w)
     segment.configure()
 
@@ -173,7 +173,7 @@ def plot(records, output):
     }
     fig.suptitle(
         fr"Single-segment recovery-timescale sensitivity "
-        fr"($\beta=1.03$, IAVA = {branch_drives['AVA']:g} pA, "
+        fr"($g_w=1.03$, IAVA = {branch_drives['AVA']:g} pA, "
         fr"IAVB = {branch_drives['AVB']:g} pA)",
         fontsize=13,
     )

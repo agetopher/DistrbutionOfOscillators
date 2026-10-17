@@ -30,10 +30,10 @@ segment.configure()
 
 
 if __name__ == '__main__':
-    # MODE: 'beta'        -> fix command drive, sweep recovery slope beta with the
+    # MODE: 'g_w'        -> fix command drive, sweep recovery slope g_w with the
     #                        reduced (V,w) analysis (fixed-point Hopf + bistable window)
-    #       'drive'       -> fix beta, sweep command drive with up/down hysteresis
-    #       'bifurcation' -> fix beta, sweep command drive from rest (no hysteresis)
+    #       'drive'       -> fix g_w, sweep command drive with up/down hysteresis
+    #       'bifurcation' -> fix g_w, sweep command drive from rest (no hysteresis)
     #       'eigen'       -> locate & type the bifurcations via the reduced (V,w)
     #                        equilibrium/eigenvalue analysis (SNIC + upper Hopf)
     #       'k_syn'       -> zero-command continuation in synaptic steepness
@@ -49,7 +49,7 @@ if __name__ == '__main__':
         res_avb = analyze_stability('AVB')
         plot_stability([res_ava, res_avb], save=True)
 
-    elif MODE == 'beta':
+    elif MODE == 'g_w':
         betas = np.arange(0.8, 2.001, 0.02)
         res_ava = analyze_beta('AVA', drive=DRIVE, betas=betas)
         res_avb = analyze_beta('AVB', drive=DRIVE, betas=betas)
