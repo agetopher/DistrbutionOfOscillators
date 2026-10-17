@@ -52,7 +52,22 @@ def test_run_campaign_end_to_end(tmp_path):
     assert header[:2] == ["table_row", "id"] and "git_commit" in header and "p_G_syne" in header and "metric_hash" in header
     subprocess.run(run + ["--chunk", "1", "--task", "1"], check=True, capture_output=True)
     assert len((out / "rows_1_2.csv").read_text().splitlines()) == 1 + 2
+    # never overwrites: the second run of the same chunk is refused and the file is untouched
+    before = (out / "rows_1_2.csv").read_text()
+    r = subprocess.run(run + ["--chunk", "1", "--task", "1"], capture_output=True, text=True)
+    assert r.returncode == 1 and "refusing to overwrite" in r.stderr and (out / "rows_1_2.csv").read_text() == before
+    # a surplus array task exits cleanly without a file; negative indices are rejected
+    r = subprocess.run(run + ["--chunk", "1", "--task", "7"], capture_output=True, text=True)
+    assert r.returncode == 0 and not list(out.glob("rows_7*"))
+    assert subprocess.run(run + ["--rows", "-1:2"], capture_output=True).returncode == 2
+    # the whole table is validated before anything runs: row 1 is bad, so row 0 must not be run either
     bad = tmp_path / "bad.csv"
-    bad.write_text("G_syn\n0.07\n")
-    assert subprocess.run([sys.executable, str(ROOT / "run_campaign.py"), str(bad), "--out", str(out)],
-                          capture_output=True).returncode != 0
+    bad.write_text("G_syne,ic_seed\n0.07,0\nabc,0\n")
+    out2 = tmp_path / "out2"
+    r = subprocess.run([sys.executable, str(ROOT / "run_campaign.py"), str(bad), "--out", str(out2), "--rows", "0:1"],
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and "table row 1" in r.stderr and not out2.exists()
+    for text in ("G_syn\n0.07\n", "p_beta\n1.0\n", "ic_seed\n1.5\n", "gap_weights\n0-9=1;00-9=2\n", "gating\nmaybe\n"):
+        bad.write_text(text)
+        assert subprocess.run([sys.executable, str(ROOT / "run_campaign.py"), str(bad), "--out", str(out2)],
+                              capture_output=True).returncode == 2, text

@@ -90,11 +90,6 @@ def environment():
             "platform": platform.platform(), "cpu": cpu}
 
 
-def _blas_threads():
-    counts = [i["num_threads"] for i in threadpool_info() if i.get("user_api") == "blas"]
-    return int(max(counts)) if counts else 0
-
-
 def _empty_row(params, command, ic, ic_seed, config, embed_config):
     rec = {c: np.nan for c in FLOAT_METRICS}
     rec.update({"classification": None, **{c: None for c in FLAG_METRICS}})
@@ -124,7 +119,7 @@ def _run(params, command, ic, ic_seed, config, embed_config=True, keep=False):
             return rec, None
         rec["drive_clipped"] = model.drive_scales(params)[1]
         sol = simulate(params, command, ic=ic, ic_seed=ic_seed, duration_ms=config.duration_ms)
-        rec["blas_threads"], rec["nfev"] = _blas_threads(), int(sol.nfev)
+        rec["blas_threads"], rec["nfev"] = sol.blas_threads, int(sol.nfev)
         if not sol.success or sol.t.size == 0 or sol.t[-1] < config.duration_ms - 1e-6:
             rec.update(status="solver_failure", error=str(sol.message))
             return rec, sol
@@ -154,27 +149,25 @@ def score(params, command, ic="rest", ic_seed=0, config=None, embed_config=True)
 
 # ----------------------------------------------------------------------------- rerun
 
-def row_to_params(row):
-    """``Params`` from a row (``p_*`` columns; values may be CSV strings)."""
-    return params_from_dict(row)
-
-
-def rerun(row, save_traces=None, config=None):
+def rerun(row, save_traces=None, config=None, force=False):
     """Re-simulate a stored row.  Returns (new_row, traces).
 
     ``config``: a ``ScoreConfig`` (required if the row has no ``config_json``); its ``metric_hash`` must equal the row's.
-    ``save_traces``: None (no traces), True (return them) or a path (also saved as .npz).  ``traces`` is a dict with ``t`` (ms),
+    A row without ``metric_hash`` or with a different one predates the core rewrite (or used other metric settings) and is
+    refused unless ``force=True``.  ``save_traces``: None (no traces), True (return them) or a path (also saved as .npz).  ``traces`` is a dict with ``t`` (ms),
     ``y`` (state x time: V, w, [kappa]) and ``analysis_start`` (index of the first analysed sample), or None.
     """
     if config is None:
         if not row.get("config_json"):
             raise ValueError("row has no config_json; pass config=")
         config = config_from_dict(json.loads(row["config_json"]))
-    if row.get("metric_hash") and config.metric_hash() != row["metric_hash"]:
-        raise ValueError(f"metric hash {config.metric_hash()} != row's {row['metric_hash']}")
+    if not force and (not row.get("metric_hash") or config.metric_hash() != row["metric_hash"]):
+        raise ValueError(f"row metric_hash {row.get('metric_hash') or '(none)'} does not match this config ({config.metric_hash()}): "
+                         "the row predates the core rewrite or used other metric settings; rerun it with the code at the "
+                         "pre-rewrite tag, or pass force=True to re-simulate anyway")
     if row.get("git_commit") and row["git_commit"] != git_commit():
         warnings.warn(f"row was produced at {row['git_commit']}, code is at {git_commit()}; results may differ")
-    new, sol = _run(row_to_params(row), row["command"], row["ic"], int(float(row["ic_seed"])), config,
+    new, sol = _run(params_from_dict({k: v for k, v in row.items() if k.startswith('p_')}), row["command"], row["ic"], int(float(row["ic_seed"])), config,
                     embed_config="config_json" in row, keep=save_traces is not None)
     traces = None
     if sol is not None and save_traces is not None:
@@ -275,6 +268,8 @@ def failure_reason(rec, terms):
 def command_objective(rec, command, config=None):
     """(contribution, failed_reason, terms) of one row: J_c, or ``config.penalty`` if failed.  Always finite."""
     config = ScoreConfig() if config is None else config
+    if "ui_raw" not in rec and config.ui_gate != "off":
+        raise ValueError("row has no ui_raw column (it predates the core rewrite); it cannot be re-scored")
     try:
         terms = command_terms(rec, command, config)
         reason = failure_reason(rec, terms)

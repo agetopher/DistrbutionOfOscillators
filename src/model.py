@@ -9,7 +9,7 @@ Neurons (classes 1-7), with w = 0 for cells outside ``Params.placement`` (they k
     f(V) = m1 (L - V)                 V <  L
            m2 (V - L)(V - T)          L <= V < T
            m3 (V - H)(V - T)          T <= V <= H
-           m4 (H - V)                 V >  H
+           m4 (H - V)                 V >  H   (at V = H both branches are 0; the Jacobian there takes the m4 slope)
 Muscles (classes 8-9) are passive: C dV/dt = g m1 (L - V) - I_exc - I_inh - I_gap, and w is held at 0.
 Coupling (A = connectivity, row = post, col = pre; s_inf(V) = 1 / (1 + exp(-k_syn (V - V_th)))):
     I_exc_i = G_syne (sum_j A_exc_ij s_inf(V_j)) (V_i - E_exc)        E_exc = 0 mV
@@ -22,7 +22,7 @@ Proprioception (gains g_B, g_A in pA/mV; tau_b in ms; D, V = mean dorsal, ventra
     With ``gating`` the B terms act only under AVB and the A terms only under AVA.
 """
 
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Tuple
 
@@ -53,6 +53,7 @@ SEG = 17
 N_SEG = N // SEG
 SEGMENT = np.arange(N) // SEG
 MUSCLES = np.flatnonzero(CLASSES >= 8)
+NEURON = CLASSES <= 7
 
 CLASS_NAMES = {1: "AS", 2: "DA", 3: "DB", 4: "DD", 5: "VD", 6: "VB", 7: "VA"}
 ALL_CLASSES = tuple(CLASS_NAMES.values())
@@ -155,9 +156,6 @@ class Params:
         d["gap_weights"] = ";".join(f"{k}={v!r}" for k, v in self.gap_weights)
         return d
 
-    def replace(self, **kw):
-        return replace(self, **kw)
-
     def problems(self):
         """Reasons these parameters are invalid (empty list = valid)."""
         out = []
@@ -188,17 +186,30 @@ class Params:
         return out
 
 
+def parse_bool(v):
+    """bool from bool, 0/1/1.0/0.0 or true/false/1/0/1.0/0.0/yes/no (any case); anything else raises ValueError."""
+    t = str(v).strip().lower()
+    if t in ("true", "1", "1.0", "yes"):
+        return True
+    if t in ("false", "0", "0.0", "no"):
+        return False
+    raise ValueError(f"{v!r} is not a boolean (use true/false/1/0/yes/no)")
+
+
 def params_from_dict(d):
-    """Params from a dict (CSV strings allowed; unknown keys ignored; a 'p_' prefix is stripped)."""
-    base = Params()
+    """Params from a dict (CSV strings allowed; a 'p_' prefix is stripped).  An unknown key raises ValueError naming it
+    (``p_beta`` is the old name of ``g_w``)."""
+    base, names = Params(), {f.name for f in fields(Params)}
     kw = {}
-    for f in fields(Params):
-        for key in (f.name, "p_" + f.name):
-            if key in d:
-                v, default = d[key], getattr(base, f.name)
-                if isinstance(v, str) and f.name not in ("placement", "gap_weights", "drive_gradient_mode"):
-                    v = (v.strip().lower() in ("true", "1")) if isinstance(default, bool) else float(v)
-                kw[f.name] = v
+    for key, v in d.items():
+        name = key[2:] if key.startswith("p_") and key[2:] in names else key
+        if name not in names:
+            hint = " (renamed to g_w)" if key in ("beta", "p_beta") else ""
+            raise ValueError(f"unknown parameter {key!r}{hint}")
+        default = getattr(base, name)
+        if isinstance(v, str) and name not in ("placement", "gap_weights", "drive_gradient_mode"):
+            v = parse_bool(v) if isinstance(default, bool) else float(v)
+        kw[name] = v
     return Params(**kw)
 
 
@@ -278,7 +289,6 @@ class System:
         neuron = CLASSES <= 7
         keep = np.isin(CLASSES, [k for k, v in CLASS_NAMES.items() if v in p.placement])
         self.has_w = keep & neuron  # cells whose recovery variable evolves
-        self.active = neuron  # cells with the bistable intrinsic current (muscles: leak)
         self.Ee, self.Ei = E_EXC, p.E_inh
         self.Ge, self.Gi, self.Gg = (sp.csr_matrix(p.G_syne * E_CONN), sp.csr_matrix(p.G_syni * I_CONN),
                                      sp.csr_matrix(gap_conductance(p)))
@@ -293,13 +303,13 @@ class System:
             [0.0, -G_MEM * M4, G_MEM * M4 * H],
             [0.0, -leak, leak * L],
         ])
-        self._active_f = self.active.astype(float)
+        self._active_f = NEURON.astype(float)
         self._dw_scale = self.has_w / p.tau_w
         self._build_pattern()
 
     def _piece(self, V):
         i = np.searchsorted((L, T, H), V, side="right")  # 0: V<L, 1: L<=V<T, 2: T<=V<H, 3: V>=H
-        i[~self.active] = 4
+        i[~NEURON] = 4
         return self._coef[i]
 
     def rhs(self, _, x):
@@ -328,9 +338,9 @@ class System:
         self._diag_pos = np.searchsorted(key, idx * N + idx)
         self._ge, self._gi = (np.asarray(G[self._vr, self._vc]).ravel() for G in (self.Ge, self.Gi))
         self._gg = np.asarray(self.Gg[self._vr, self._vc]).ravel()
-        rows = [self._vr, idx[self.active], N + idx[self.has_w], N + idx[self.has_w]]  # V-V, dV/dw, dw/dw, dw/dV
-        cols = [self._vc, N + idx[self.active], N + idx[self.has_w], idx[self.has_w]]
-        vals = [np.zeros(self._vr.size), np.full(self.active.sum(), -1.0 / C), np.full(self.has_w.sum(), -1.0 / p.tau_w),
+        rows = [self._vr, idx[NEURON], N + idx[self.has_w], N + idx[self.has_w]]  # V-V, dV/dw, dw/dw, dw/dV
+        cols = [self._vc, N + idx[NEURON], N + idx[self.has_w], idx[self.has_w]]
+        vals = [np.zeros(self._vr.size), np.full(NEURON.sum(), -1.0 / C), np.full(self.has_w.sum(), -1.0 / p.tau_w),
                 np.zeros(self.has_w.sum())]
         if self.n_k:
             mi, mj = np.nonzero(self.M)
@@ -345,12 +355,11 @@ class System:
         self._static = vals[order]
         self._indices = rows.astype(np.int32)
         self._indptr = np.concatenate([[0], np.cumsum(np.bincount(cols, minlength=self.n))]).astype(np.int32)
-        pos = np.empty(order.size, dtype=int)
-        pos[order] = np.arange(order.size)  # pos[k] = location of the k-th concatenated entry
-        n_vv = self._vr.size
-        self._pos_vv = pos[:n_vv]
-        self._pos_dwdv = pos[n_vv + self.active.sum() + self.has_w.sum():n_vv + self.active.sum() + 2 * self.has_w.sum()]
+        key = cols * self.n + rows  # sorted ascending (column-major)
+        loc = lambda r, c: np.searchsorted(key, c * self.n + r)  # noqa: E731 - location of entry (r, c) in the CSC data
+        self._pos_vv = loc(self._vr, self._vc)
         self._dwdv_cells = idx[self.has_w]
+        self._pos_dwdv = loc(N + self._dwdv_cells, self._dwdv_cells)
 
     def jac(self, _, x):
         V = x[:N]

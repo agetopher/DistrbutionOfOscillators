@@ -183,3 +183,17 @@ Dropped: `settings` globals, `functions.py` (membrane equations folded into `mod
 fields: **metric/objective hashes of the new code differ from every earlier row**), `score_with_traces` (use `rerun(save_traces=True)`), `pilot_tools` (archived), the `ui` fallback in `ui_term`, per-segment `dv_phase_per_segment` output.
 Added: `E_inh` as a `Params` field (default -100; new column `p_E_inh`); `beta` is `g_w` throughout; blank table cells = default and placement `none` = no neuron keeps w (run_campaign).
 Open: default `analysis_ms` stays 20 s (ScoreConfig), so the default AVB span is -0.2533 vs -0.2557 at the 15 s canonical window; `rhythm_pp_mv` still 5.0 (pending Chris).
+
+## 2026-10-17 — Core rewrite, review fix round (same branch)
+1. `wulver_array.sh`: `mkdir -p logs` documented as required before sbatch; `eval "$(conda shell.bash hook)"`; `set +u` around `conda activate`.
+2. `run_campaign.py`: validates the whole table first (unknown columns, non-numeric/bad-bool cells, bad ic/ic_seed/command, duplicate gap keys; exit 2, nothing written); never overwrites
+   (writes `rows_a_b.csv.partial`, renames on completion, refuses with exit 1 if either name exists); a run-time failure becomes a status row; negative indices exit 2; a surplus array task exits 0 with no file.
+   Resubmitting a finished chunk is refused (delete the file to rerun) -- chosen over skip-rows for simplicity.
+3. `simulate()` sets `sol.blas_threads` inside the threadpool limit; `score` records it (test: 1).
+4. `rerun` refuses rows without/with a different `metric_hash` ("predates the core rewrite") unless `force=True`; `config_from_dict` and `params_from_dict` raise on unknown keys (`fast`, `frequency_rule`, `p_beta` -> "renamed to g_w");
+   `command_objective` raises for a row without `ui_raw`. `rerun` passes only `p_*` columns to `params_from_dict`.
+5. `model.parse_bool` (true/false/1/0/1.0/0.0/yes/no, any case; else ValueError).
+6. `_pos_dwdv`/`_pos_vv` found by searching the sorted pattern keys; removed `Params.replace`, `ScoreConfig.replace` (tests use `dataclasses.replace`), `row_to_params`, `System.active` (now `model.NEURON`); docstring notes the V = H branch.
+7. `pilot_rerun.py` now also reruns 4 old non-rhythm rows per command, strips the removed `fast`/`frequency_rule` config keys (asserting their defaults). Result (v2, 24 AVB + 14 AVA rows): AVB 24/24 classes agree (4/4 old non-rhythm), numbers unchanged
+   from before; AVA 13/14 agree (3/4 old non-rhythm). The one change: rows_G_syne G_syne=0.11 AVA rest, old `latched` (D-V pp 4.77 mean) -> now `rhythm` (pp 14.30 = 3x): the fixed `rhythm_pp_mv`=5.0 threshold now sits on a summed signal, so it is 3x easier to pass. Not a model difference.
+Tests: fast 47 passed / 2 skipped; `DOO_SLOW=1` 49 passed (AVB check -0.25574 within 1e-4). Default analysis window untouched (20 s).

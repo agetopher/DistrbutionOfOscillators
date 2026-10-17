@@ -1,6 +1,7 @@
 """Metrics on synthetic travelling waves, ScoreConfig hashes, the objective and the scorer (short simulations only)."""
 
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -64,9 +65,9 @@ def test_flat_and_inphase_outputs():
 def test_config_hashes():
     c = ScoreConfig()
     assert c.metric_hash() == ScoreConfig(duration_ms=30000, analysis_ms=20000).metric_hash()
-    assert c.replace(weights=(2, 1, 0.5, 0.5, 5)).metric_hash() == c.metric_hash()
-    assert c.replace(weights=(2, 1, 0.5, 0.5, 5)).objective_hash() != c.objective_hash()
-    assert c.replace(analysis_ms=15000).metric_hash() != c.metric_hash() and c.replace(analysis_ms=15000).objective_hash() == c.objective_hash()
+    assert replace(c, weights=(2, 1, 0.5, 0.5, 5)).metric_hash() == c.metric_hash()
+    assert replace(c, weights=(2, 1, 0.5, 0.5, 5)).objective_hash() != c.objective_hash()
+    assert replace(c, analysis_ms=15000).metric_hash() != c.metric_hash() and replace(c, analysis_ms=15000).objective_hash() == c.objective_hash()
     assert metrics.config_from_dict(c.to_dict()) == c
     with pytest.raises(ValueError):
         ScoreConfig(penalty=1.0)  # below the largest valid J_c
@@ -79,8 +80,8 @@ def test_band_distance_and_ui_gate():
     assert metrics.band_distance(1.3, (1.24, 1.63)) == 0.0 and metrics.band_distance(0.24, (1.24, 1.63)) == pytest.approx(1.0)
     rec = {"pa_cycles": -0.2, "ui_raw": 0.1}
     cfg = ScoreConfig()
-    assert score.ui_term(rec, "AVB", cfg) == 0.0 and score.ui_term(rec, "AVB", cfg.replace(ui_gate="always")) == 0.1
-    assert score.ui_term(rec, "AVB", cfg.replace(ui_gate="max_outside")) == cfg.ui_cap
+    assert score.ui_term(rec, "AVB", cfg) == 0.0 and score.ui_term(rec, "AVB", replace(cfg, ui_gate="always")) == 0.1
+    assert score.ui_term(rec, "AVB", replace(cfg, ui_gate="max_outside")) == cfg.ui_cap
     assert score.ui_term({"pa_cycles": 1.3, "ui_raw": 0.9}, "AVB", cfg) == cfg.ui_cap
 
 
@@ -111,7 +112,26 @@ def test_score_columns_deterministic_and_rerun():
     new, traces = score.rerun(a, save_traces=True)
     assert score.metrics_equal(a, new) and traces["y"].shape[0] == 2 * model.N + model.N_SEG
     with pytest.raises(ValueError):
-        score.rerun(a, config=SHORT.replace(analysis_ms=1000.0))
+        score.rerun(a, config=replace(SHORT, analysis_ms=1000.0))
+
+
+def test_old_rows_and_keys_are_refused():
+    a = score.score(Params(), "AVB", config=SHORT)
+    old = {k: v for k, v in a.items() if k != "metric_hash"}
+    with pytest.raises(ValueError, match="predates the core rewrite"):
+        score.rerun(old, config=SHORT)
+    with pytest.raises(ValueError, match="predates the core rewrite"):
+        score.rerun({**a, "metric_hash": "000000000000"}, config=SHORT)
+    for key in ("fast", "frequency_rule"):
+        with pytest.raises(ValueError, match=key):
+            metrics.config_from_dict({**SHORT.to_dict(), key: 1})
+    no_ui = {k: v for k, v in a.items() if k != "ui_raw"}
+    with pytest.raises(ValueError, match="ui_raw"):
+        score.command_objective(no_ui, "AVB", SHORT)
+
+
+def test_blas_threads_recorded_inside_limit():
+    assert score.score(Params(), "AVB", config=SHORT)["blas_threads"] == 1
 
 
 def _objective(p):

@@ -74,7 +74,7 @@ def test_drive_gradient_modes_and_clipping():
 def test_placement_removes_recovery():
     s = System(Params(placement=("AS", "DA", "DB", "VD", "VB")), "AVA")
     assert set(model.CLASSES[(model.CLASSES <= 7) & ~s.has_w]) == {4, 7}
-    assert not s.has_w[model.CLASSES >= 8].any() and not s.active[model.CLASSES >= 8].any()
+    assert not s.has_w[model.CLASSES >= 8].any() and not model.NEURON[model.CLASSES >= 8].any()
     x = s.initial_state()
     x[N:2 * N] = 5.0
     assert np.all(s.rhs(0, x)[N:2 * N][~s.has_w] == 0.0)
@@ -93,6 +93,26 @@ def test_proprioception_matrices_and_gating():
     assert not ga[np.isin(c, (3, 6))].any() and ga[np.isin(c, (2, 7))].any()
     assert model.proprio_matrices(Params(g_B=0.2, gating=True), "AVA") == (None, None)
     assert System(Params(g_B=0.2), "AVB").n == 2 * N + N_SEG and System(Params(), "AVB").n == 2 * N
+
+
+def test_strict_parsing():
+    vals = ("True", "yes", "1", "1.0", "NO", "0", "0.0", "false", True)
+    assert [model.parse_bool(v) for v in vals] == [True, True, True, True, False, False, False, False, True]
+    with pytest.raises(ValueError):
+        model.parse_bool("maybe")
+    with pytest.raises(ValueError, match="g_w"):
+        model.params_from_dict({"p_beta": "1.0"})
+    with pytest.raises(ValueError, match="G_syn"):
+        model.params_from_dict({"G_syn": "0.1"})
+    with pytest.raises(ValueError):
+        model.params_from_dict({"gating": "maybe"})
+
+
+def test_jacobian_pattern_positions():
+    s = System(Params(placement=("DB", "VB"), g_B=0.1), "AVB")
+    x = s.initial_state("rand", 3)
+    np.testing.assert_allclose(s.jac(0, x).toarray()[N + np.flatnonzero(s.has_w), np.flatnonzero(s.has_w)],
+                               np.where(x[:N][s.has_w] > model.T, s.p.g_w / s.p.tau_w, 0.0))
 
 
 def test_initial_states():

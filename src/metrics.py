@@ -44,7 +44,7 @@ classification
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import asdict, dataclass, field, fields
 
 import numpy as np
 from scipy import signal
@@ -180,13 +180,14 @@ class ScoreConfig:
         d = self.to_dict()
         return self._hash({k: d[k] for k in OBJECTIVE_FIELDS})
 
-    def replace(self, **kw):
-        return replace(self, **kw)
-
 
 def config_from_dict(d):
-    names = {f.name for f in fields(ScoreConfig)}
-    return ScoreConfig(**{k: v for k, v in d.items() if k in names})
+    """ScoreConfig from a dict; an unknown key (e.g. the pre-rewrite ``fast`` or ``frequency_rule``) raises ValueError."""
+    bad = sorted(set(d) - {f.name for f in fields(ScoreConfig)})
+    if bad:
+        raise ValueError(f"unknown ScoreConfig key(s) {bad}: removed in the core rewrite; rerun such rows with the "
+                         "code at the pre-rewrite tag")
+    return ScoreConfig(**d)
 
 
 # ----------------------------------------------------------------------------- phasors
