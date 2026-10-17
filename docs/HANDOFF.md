@@ -122,3 +122,13 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The cluster code is now one model and one scoring pipeline, checked equation by equation against the old code, and it runs about two and a half times faster.
 - Decisions needed (Chris): merge `core-rewrite` (into `hpc`, then `testing`?); analysis window 20 s (scorer default) vs 15 s (reference); `rhythm_pp_mv` 5 vs 15 mV; SLURM template untested on Wulver (account/partition/module placeholders).
 - Commits / branches / files: `core-rewrite` @ 6a9b891, not merged, not pushed; outputs `results/core_rewrite_2026-10-17/` (main checkout).
+
+## 2026-10-17 — Core merged into `hpc` and `testing`; the rhythm threshold barely matters, and the one run it flips is an unlocked head
+- What was done (Chris's OK): `hpc` fast-forwarded to `core-rewrite` (6a9b891); `hpc` merged into `testing` (9949087), 47 tests pass. Root `CLAUDE.md` (untracked) rewritten for the core layout; reference now AVB −0.2557 only, AVA as an ensemble. Chris's untracked 10/7 scripts (`spike_shape.py`, `freeze_recovery.py`) moved to `archive/experiments/activity_analysis/` (still untracked). Analysis window: **last 20 s** (Chris). Figure `results/rhythm_threshold_2026-10-17/rhythm_threshold.png` (script beside it).
+- Result (tested scope: 702 pilot runs of 10/5, amplitudes ×3 for the summed D−V; two fresh runs on the core):
+  - The D−V swing distribution has a wide gap: rhythmic runs at 20–100 mV, the rest below 2 mV; only 3 of 702 runs fall between 5 and 15 mV, so 5 vs 15 changes almost nothing.
+  - The run that changed class (G_syne 0.11 nS, AVA): segments 1–5 oscillate at 0.34 Hz with a 17 mV fundamental swing each, but segment 0 runs at 1.06 Hz and has ~0 swing at the body frequency, which pulls the six-segment mean to 14.3 mV. Its span is undefined (NaN), so the objective penalizes it anyway.
+- Why it matters: the threshold is not where the risk is; unlocked segments are (again). Same lesson as 10/5 and today's AVA finding.
+- Say it to a collaborator: The rhythm cut-off hardly matters because rhythmic and non-rhythmic runs are far apart; the borderline case is a head segment beating at three times the body frequency.
+- Decisions needed (Chris): `rhythm_pp_mv` 5 or 15 (either is defensible on this data); per-segment locking test (parked until after HPC, but this is the third case).
+- Commits / branches / files: `testing` @ 9949087 (+ this entry), `hpc` @ 6a9b891. Nothing pushed.
