@@ -8,7 +8,7 @@ metrics recomputed on the passive traces (dorsal-mean peak frequency, prominence
 D-V phase; ptp >= 5 mV 'recruited'), plus the stored latching result from
 results/class_ablation/run_summary.csv for cell-by-cell comparison.
 
-Primary readout is the D-V signal (dorsal minus ventral mean muscle V): its fundamental swing relative
+Primary readout is the D-V signal (summed dorsal minus summed ventral muscle V): its fundamental swing relative
 to the passive control ('dv_ratio_to_control').  Regime (new): 'silent' if the D-V signal has no rhythm;
 'rhythmic_one_sided' if one side's fundamental swing is < 25% of its passive-control value; else 'rhythmic'.
 
@@ -62,8 +62,8 @@ def run_one(branch, label, ablated):
 
 
 def old_metrics(t, v, ablated):
-    d = v[segment.CLASSES == 8].mean(axis=0)
-    ve = v[segment.CLASSES == 9].mean(axis=0)
+    d = v[segment.CLASSES == 8].sum(axis=0)
+    ve = v[segment.CLASSES == 9].sum(axis=0)
     try:
         _, period = frequency_locking.reference_peak_times(t, d, prominence=10.0)
         f = 1000.0 / period

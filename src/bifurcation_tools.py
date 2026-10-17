@@ -42,7 +42,7 @@ PROMINENCE     = 8.0     # mV; minimum peak prominence to count as an oscillatio
 
 
 def dv_activity(voltage):
-    """Instantaneous mean dorsal-minus-ventral muscle voltage."""
+    """Instantaneous summed dorsal-minus-ventral muscle voltage."""
     return dorsoventral_activity(voltage, classes)
 
 
@@ -108,13 +108,13 @@ def sweep(branch, values, tf=8000.0, continued=False, y0_start=None):
     y0_start   : optional initial state for the first point (e.g. the up-sweep's
                  final state, to start a down-sweep from the oscillating branch).
 
-    Readout is the instantaneous difference between the side-averaged dorsal
+    Readout is the instantaneous difference between the side-summed dorsal
     and ventral muscle voltages. The oscillation band therefore measures the
     functional dorsoventral output; n_osc separately reports how many
     non-muscle cells oscillate.
     """
     rec = dict(branch=branch, values=np.asarray(values, float),
-               readout_name='mean dorsal - mean ventral', continued=continued,
+               readout_name='sum dorsal - sum ventral', continued=continued,
                vmin=[], vmax=[], freq=[], oscillates=[], n_osc=[], y_end=None)
 
     y0 = y0_start

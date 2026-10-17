@@ -166,7 +166,7 @@ def cycle_diagnostics(branch, critical_drive, offsets=DEFAULT_OFFSETS):
                 "period": period,
                 "frequency": 1000.0 / period,
                 "amplitude": amplitude,
-                "observable": "mean dorsal muscle V - mean ventral muscle V",
+                "observable": "sum dorsal muscle V - sum ventral muscle V",
                 "period_method": "upward midpoint crossings of DV activity",
                 "period_cv": float(np.std(intervals) / np.mean(intervals)),
             }

@@ -96,8 +96,8 @@ def save_figure(runs, output):
         for column, run in enumerate(branch_runs):
             axis = axes[row_index, column]
             time_seconds = run["time"] / 1000.0
-            axis.plot(time_seconds, run["dorsal"], label="mean dorsal", lw=1.0)
-            axis.plot(time_seconds, run["ventral"], label="mean ventral", lw=1.0)
+            axis.plot(time_seconds, run["dorsal"], label="summed dorsal", lw=1.0)
+            axis.plot(time_seconds, run["ventral"], label="summed ventral", lw=1.0)
             summary = run["summary"]
             axis.set_title(
                 f"{branch} · {summary['ablation']}\n"
@@ -109,7 +109,7 @@ def save_figure(runs, output):
             if row_index == 1:
                 axis.set_xlabel("Post-transient time (s)")
             if column == 0:
-                axis.set_ylabel("Mean muscle voltage (mV)")
+                axis.set_ylabel("Summed muscle voltage (mV)")
     axes[0, 0].legend(fontsize=8, loc="lower right")
     figure.suptitle(
         "Targeted single-segment ablations at canonical operating points\n"

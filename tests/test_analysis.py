@@ -3,7 +3,7 @@ import numpy as np
 from analysis import dorsoventral_activity, oscillation_metric, phase_difference
 
 
-def test_dorsoventral_activity_averages_each_side_before_differencing():
+def test_dorsoventral_activity_sums_each_side_before_differencing():
     classes = np.array([8, 8, 9, 9])
     voltage = np.array([
         [2.0, 4.0],
@@ -14,9 +14,16 @@ def test_dorsoventral_activity_averages_each_side_before_differencing():
 
     np.testing.assert_allclose(
         dorsoventral_activity(voltage, classes),
-        np.array([2.0, 2.0]),
+        np.array([4.0, 4.0]),
     )
-    assert dorsoventral_activity(voltage[:, 0], classes) == 2.0
+    assert dorsoventral_activity(voltage[:, 0], classes) == 4.0
+
+
+def test_sum_minus_sum_is_three_times_mean_minus_mean_for_three_muscles_per_side():
+    classes = np.array([8, 8, 8, 9, 9, 9])
+    voltage = np.random.default_rng(0).normal(size=(6, 5))
+    mean_dv = voltage[:3].mean(axis=0) - voltage[3:].mean(axis=0)
+    np.testing.assert_allclose(dorsoventral_activity(voltage, classes), 3 * mean_dv)
 
 
 def test_dorsoventral_activity_requires_both_muscle_sides():

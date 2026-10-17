@@ -172,9 +172,9 @@ def test_graded_summary_reads_activation_from_dv_signal():
     _, d = _wave(amp=4.0)
     _, v_anti = _wave(amp=4.0, phase=0.5)
     anti = gm.graded_segment_summary(t, np.vstack([neuron] + [d] * 3 + [v_anti] * 3), classes)
-    assert abs(anti["dv_fundamental_pp_mv"] - 16.0) < 0.4
+    assert abs(anti["dv_fundamental_pp_mv"] - 48.0) < 1.2
     inphase = gm.graded_segment_summary(t, np.vstack([neuron] + [d] * 6), classes, control=anti)
     assert inphase["dv_fundamental_pp_mv"] < 0.1
     assert inphase["dv_activation_ratio"] < 0.01
-    assert abs(inphase["dorsal_fundamental_pp_mv"] - 8.0) < 0.2  # per-side swing unchanged
+    assert abs(inphase["dorsal_fundamental_pp_mv"] - 24.0) < 0.6  # per-side swing = sum of 3 muscles
     assert abs(inphase["frequency_hz"] - 0.8) < 0.005  # frequency from the sides, not the cancelled D-V

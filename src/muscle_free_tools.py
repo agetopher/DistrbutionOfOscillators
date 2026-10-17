@@ -65,8 +65,8 @@ def simulate_network(
 
 def segment_summary(time, voltage):
     """Frequency, muscle swings, D-V phase, and oscillating-neuron count for a segment run."""
-    dorsal = voltage[segment.CLASSES == 8].mean(axis=0)
-    ventral = voltage[segment.CLASSES == 9].mean(axis=0)
+    dorsal = voltage[segment.CLASSES == 8].sum(axis=0)
+    ventral = voltage[segment.CLASSES == 9].sum(axis=0)
     metric = analysis.oscillation_metric(time, dorsal, transient_frac=0.0)
     mean_isi = float(metric["mean_isi"]) if "mean_isi" in metric else np.nan
     neurons = voltage[segment.CLASSES <= 7]

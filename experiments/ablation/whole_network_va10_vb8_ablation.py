@@ -252,7 +252,7 @@ def save_ablation_kymograms(runs, output):
     figure.colorbar(
         image,
         cax=color_axis,
-        label="mean dorsal − ventral voltage (mV)",
+        label="summed dorsal − ventral voltage (mV)",
     )
     figure.savefig(output / "ablation_dv_kymograms.png", dpi=180)
     plt.close(figure)

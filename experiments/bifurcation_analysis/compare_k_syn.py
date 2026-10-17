@@ -277,8 +277,8 @@ def plot_command_response(results, drive=3.0, save=True):
         for col, k_syn in enumerate(K_VALUES):
             ax = axes[row, col]
             time, voltage = steady_window(*results[(name, k_syn)])
-            dorsal = voltage[segment.CLASSES == 8].mean(axis=0)
-            ventral = voltage[segment.CLASSES == 9].mean(axis=0)
+            dorsal = voltage[segment.CLASSES == 8].sum(axis=0)
+            ventral = voltage[segment.CLASSES == 9].sum(axis=0)
             ax.plot(time, dorsal, color="#2c7fb8", lw=1.2, label="dorsal muscle")
             ax.plot(
                 time,

@@ -52,11 +52,11 @@ def segment_muscle_means(voltage):
     dorsal_indices = np.where(network.classes == 8)[0]
     ventral_indices = np.where(network.classes == 9)[0]
     dorsal = np.array([
-        voltage[dorsal_indices[segment_ids[dorsal_indices] == segment]].mean(axis=0)
+        voltage[dorsal_indices[segment_ids[dorsal_indices] == segment]].sum(axis=0)
         for segment in range(N_SEGMENTS)
     ])
     ventral = np.array([
-        voltage[ventral_indices[segment_ids[ventral_indices] == segment]].mean(axis=0)
+        voltage[ventral_indices[segment_ids[ventral_indices] == segment]].sum(axis=0)
         for segment in range(N_SEGMENTS)
     ])
     return dorsal, ventral
@@ -136,14 +136,14 @@ def save_traces(runs, output):
             f"Cubic + GELU · whole animal · {row['branch']} {row['drive_pA']:g} pA — "
             f"{row['frequency_hz']:.3f} Hz · span {row['body_phase_span_cycles']:+.3f} cycles"
         )
-        axis.set_ylabel("segment-mean muscle V (mV)")
+        axis.set_ylabel("segment-summed muscle V (mV)")
         axis.set_ylim(-76.0, -22.0)
         axis.grid(alpha=0.15)
     axes[-1].set_xlabel("time in final 5 s window (s)")
     figure.legend(
         handles=[
-            Line2D([0], [0], color=blues[-1], lw=2, label="dorsal segment means"),
-            Line2D([0], [0], color=reds[-1], lw=2, ls="--", label="ventral segment means"),
+            Line2D([0], [0], color=blues[-1], lw=2, label="dorsal segment sums"),
+            Line2D([0], [0], color=reds[-1], lw=2, ls="--", label="ventral segment sums"),
         ],
         loc="lower center",
         ncol=2,

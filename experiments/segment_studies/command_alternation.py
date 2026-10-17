@@ -122,8 +122,8 @@ def plot(t, V, IA, IB, protocol=DEFAULT_PROTOCOL, D=2.5, save=True):
     ax[1].set_ylabel('MN V (mV)')
     ax[1].legend(fontsize=8, loc='center left')
 
-    ax[2].plot(ts, V[dors].mean(0), color='saddlebrown', lw=1.1, label='dorsal muscle')
-    ax[2].plot(ts, V[vent].mean(0), color='teal',        lw=1.1, label='ventral muscle')
+    ax[2].plot(ts, V[dors].sum(0), color='saddlebrown', lw=1.1, label='dorsal muscle')
+    ax[2].plot(ts, V[vent].sum(0), color='teal',        lw=1.1, label='ventral muscle')
     ax[2].set_ylabel('muscle V (mV)')
     ax[2].set_xlabel('time (s)')
     ax[2].legend(fontsize=8, loc='center left')

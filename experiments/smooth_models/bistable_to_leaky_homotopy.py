@@ -28,8 +28,8 @@ DRIVES = {"AVA": 3.0, "AVB": 2.5}
 
 def metrics(time, voltage):
     classes = diff_segment.CLASSES
-    dorsal = voltage[classes == 8].mean(axis=0)
-    ventral = voltage[classes == 9].mean(axis=0)
+    dorsal = voltage[classes == 8].sum(axis=0)
+    ventral = voltage[classes == 9].sum(axis=0)
     dv = analysis.dorsoventral_activity(voltage, classes)
     peaks, _ = find_peaks(dv, prominence=10.0)
     if peaks.size >= 3:

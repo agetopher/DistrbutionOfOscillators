@@ -81,7 +81,7 @@ def segment_phase(t, V):
     """Per-segment dorsal-muscle phase lag vs segment 0 (ms), period-aware
     (cross-correlation restricted to ±half a period). Returns (lags[6], period)."""
     keep = t >= 0.5 * t[-1]
-    st = np.array([V[dm[seg[dm] == k]].mean(0)[keep] for k in range(6)])
+    st = np.array([V[dm[seg[dm] == k]].sum(0)[keep] for k in range(6)])
     st = st - st.mean(axis=1, keepdims=True)
     pk, _ = find_peaks(st[0], prominence=8.0)
     if len(pk) < 3:
