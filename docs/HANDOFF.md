@@ -100,3 +100,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The cluster code now uses summed dorsal-minus-ventral muscle activity and the new $g_w$ name, and all regression checks still pass.
 - Decisions needed (Chris, before HPC runs): keep `rhythm_pp_mv` at 5 mV on the summed signal or raise it to 15.
 - Commits / branches / files: `testing` @ c5fe38d (+ this docs commit); `hpc` @ the rename commit after f60b7b5. Nothing pushed. Agent worktree `.claude/worktrees/agent-a5f561d097c544ae4` can be removed.
+
+## 2026-10-17 — Decision: rewrite the HPC path as a small fast core; archive the rest
+- What was done: Chris asked for a concise, efficient, readable codebase for the HPC runs. Brief `docs/briefs/2026-10-17_core_rewrite.md`; `dev` launched on branch `core-rewrite` from `hpc` @ c30b47e (tag `pre-rewrite` marks the old code).
+- Result (tested scope): none yet. Baseline: ~5.7k lines in `src/` (1.4k campaign), 12k in 66 experiment scripts; the model RHS exists in five places; a 30 s whole-network run takes 13–17 s (8 s on the opt-in analytic Jacobian).
+- Decisions made (Chris): scope = HPC core (one model with analytic Jacobian, one protocol, metrics + scorer, Wulver entry point) + archive the old experiments; acceptance = AVB span exact (−0.2557 ± 1e-4), AVA judged as an ensemble over starts and windows; speed = NumPy + sparse analytic Jacobian, no new dependencies. Metric definitions and thresholds unchanged.
+- Say it to a collaborator: We're collapsing the code to one model and one scoring pipeline for the cluster runs, checked against the old code, and archiving the exploratory scripts.
+- Decisions needed: none new; `rhythm_pp_mv` (5 vs 15 mV) still open before HPC runs.
+- Commits / branches / files: brief (this commit); `core-rewrite` in progress.
