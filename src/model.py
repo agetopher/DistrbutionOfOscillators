@@ -100,9 +100,9 @@ def parse_gap_weights(gw):
 
 
 def parse_placement(p):
-    """'AS+DA+VA' / iterable of names / '' (none) / 'all' -> tuple of class names."""
+    """'AS+DA+VA' / iterable of names / '' or 'none' (none) / 'all' -> tuple of class names."""
     if isinstance(p, str):
-        return ALL_CLASSES if p == "all" else tuple(n for n in p.split("+") if n)
+        return ALL_CLASSES if p == "all" else tuple(n for n in p.split("+") if n and n != "none")
     return tuple(p)
 
 
