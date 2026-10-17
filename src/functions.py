@@ -35,7 +35,7 @@ def w_inf_vec(v):
         v > settings.T, 
     ]
     choices = [
-        settings.beta*(v - settings.T)
+        settings.g_w*(v - settings.T)
     ]
     return np.select(conditions, choices, default=0).reshape(settings.numCells)
 
@@ -61,9 +61,9 @@ def f_diff(v):
 
 
 def diff_winf(v):
-    """Chris's GELU approximation to ``beta * max(v - T, 0)``."""
+    """Chris's GELU approximation to ``g_w * max(v - T, 0)``."""
     shifted = v - settings.T
-    return settings.beta * 0.5 * shifted * (
+    return settings.g_w * 0.5 * shifted * (
         1.0
         + np.tanh(
             np.sqrt(2.0 / np.pi)
@@ -99,11 +99,11 @@ def f_smooth(v, width=SMOOTH_WIDTH):
 
 
 def smooth_winf(v, width=SMOOTH_WIDTH):
-    """Nonnegative smooth approximation to ``beta * max(v - T, 0)``."""
+    """Nonnegative smooth approximation to ``g_w * max(v - T, 0)``."""
     if width <= 0.0:
         raise ValueError("smooth transition width must be positive")
     shifted = v - settings.T
-    return 0.5 * settings.beta * (
+    return 0.5 * settings.g_w * (
         shifted + np.sqrt(shifted * shifted + width * width)
     )
 

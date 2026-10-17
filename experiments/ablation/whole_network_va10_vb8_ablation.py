@@ -153,7 +153,7 @@ def save_results(runs, output, args):
             "G_syne": settings.G_syne,
             "G_syni": settings.G_syni,
             "G_gap": settings.G_gap,
-            "beta": settings.beta,
+            "g_w": settings.g_w,
             "tau_w_ms": settings.tau_w,
             "k_syn": settings.k_syn,
         },
@@ -252,7 +252,7 @@ def save_ablation_kymograms(runs, output):
     figure.colorbar(
         image,
         cax=color_axis,
-        label="mean dorsal − ventral voltage (mV)",
+        label="summed dorsal − ventral voltage (mV)",
     )
     figure.savefig(output / "ablation_dv_kymograms.png", dpi=180)
     plt.close(figure)

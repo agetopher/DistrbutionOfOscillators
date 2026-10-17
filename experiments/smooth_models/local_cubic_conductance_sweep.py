@@ -41,11 +41,11 @@ def segment_means(voltage):
     dorsal_indices = np.where(network.classes == 8)[0]
     ventral_indices = np.where(network.classes == 9)[0]
     dorsal = np.array([
-        voltage[dorsal_indices[segments[dorsal_indices] == segment]].mean(axis=0)
+        voltage[dorsal_indices[segments[dorsal_indices] == segment]].sum(axis=0)
         for segment in range(N_SEGMENTS)
     ])
     ventral = np.array([
-        voltage[ventral_indices[segments[ventral_indices] == segment]].mean(axis=0)
+        voltage[ventral_indices[segments[ventral_indices] == segment]].sum(axis=0)
         for segment in range(N_SEGMENTS)
     ])
     return dorsal, ventral
@@ -283,7 +283,7 @@ def save_summary(results, values, output, args):
         ),
     )
     payload = {
-        "model": "whole-animal cubic membrane plus beta-scaled GELU recovery",
+        "model": "whole-animal cubic membrane plus g_w-scaled GELU recovery",
         "design": {
             "baseline_nS": BASELINE,
             "step_nS": args.step,

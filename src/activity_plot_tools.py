@@ -106,7 +106,7 @@ def write_run(output, branch, drive, label, duration_ms, sample_ms, transient_fr
             "G_syne": settings.G_syne,
             "G_syni": settings.G_syni,
             "G_gap": settings.G_gap,
-            "beta": settings.beta,
+            "g_w": settings.g_w,
             "tau_w_ms": settings.tau_w,
             "k_syn": settings.k_syn,
         },

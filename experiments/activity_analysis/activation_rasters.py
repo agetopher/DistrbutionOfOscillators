@@ -51,7 +51,7 @@ def save_comparison(runs, output):
                 axes[row, column].set_ylabel("Cell")
     figure.suptitle(
         "Single-segment activation order: matched SNIC offsets and branch operating points\n"
-        f"threshold={settings.T:g} mV, beta={settings.beta:g}, tau_w={settings.tau_w:g} ms",
+        f"threshold={settings.T:g} mV, g_w={settings.g_w:g}, tau_w={settings.tau_w:g} ms",
         fontsize=12,
     )
     figure.tight_layout(rect=(0, 0, 1, 0.94))
@@ -82,7 +82,7 @@ def save_voltage_comparison(runs, output):
                 axes[row, column].set_ylabel("Cell (stacked voltage traces)")
     figure.suptitle(
         "Single-segment voltage trajectories: matched SNIC offsets and branch operating points\n"
-        f"threshold={settings.T:g} mV (dotted), beta={settings.beta:g}, "
+        f"threshold={settings.T:g} mV (dotted), g_w={settings.g_w:g}, "
         f"tau_w={settings.tau_w:g} ms",
         fontsize=12,
     )

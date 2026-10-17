@@ -31,7 +31,7 @@ MEDIA_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'media')
 
 def w_inf(V):
     """Scalar piecewise-linear recovery target."""
-    return settings.beta * max(V - settings.T, 0.0)
+    return settings.g_w * max(V - settings.T, 0.0)
 
 
 # ── ODEs ──────────────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ def run(Iapp=3.5, t_on=200.0, t_off=300.0, tf=2000.0, save=False):
     fig.suptitle(
         f"Single Neuron: Base with offset {offset} vs Recovery Variable\n"
         f"I_app = {Iapp} pA  applied [{t_on}–{t_off} ms],  "
-        f"tau_w = {settings.tau_w} ms,  beta = {settings.beta} nS/mV",
+        f"tau_w = {settings.tau_w} ms,  g_w = {settings.g_w} nS/mV",
         fontsize=12
     )
 
@@ -135,7 +135,7 @@ def run(Iapp=3.5, t_on=200.0, t_off=300.0, tf=2000.0, save=False):
     fig.tight_layout()
 
     if save:
-        fname = os.path.join(MEDIA_DIR, f'test_single_neuron_offset{offset}_beta{settings.beta}_Iapp{Iapp}_tr{t_off-t_on}.png')
+        fname = os.path.join(MEDIA_DIR, f'test_single_neuron_offset{offset}_gw{settings.g_w}_Iapp{Iapp}_tr{t_off-t_on}.png')
         plt.savefig(fname, dpi=150)
         print(f'Saved → {fname}')
 

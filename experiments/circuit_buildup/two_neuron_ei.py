@@ -22,7 +22,7 @@ settings.reset_defaults()
 
 # Intentional EI-circuit values retained from the recovery-variable study.
 settings.G_syne = 0.063
-settings.beta = 0.2
+settings.g_w = 0.2
 settings.numCells = 2
 
 MEDIA_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'media')
@@ -65,7 +65,7 @@ def run(Iapp=3.5, save=False):
     fig.suptitle(
         f"Exc-Inh Circuit — No Synaptic Fatigue  [Yuval]\n"
         f"Iapp={Iapp} pA  |  G_syne={G_syne}, G_syni={G_syni} nS  |  "
-        f"beta={settings.beta} nS/mV, tau_w={settings.tau_w} ms",
+        f"g_w={settings.g_w} nS/mV, tau_w={settings.tau_w} ms",
         fontsize=11
     )
 

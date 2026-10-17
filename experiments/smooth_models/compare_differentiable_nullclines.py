@@ -42,7 +42,7 @@ def piecewise_membrane(voltage):
 
 
 def piecewise_recovery(voltage):
-    return settings.beta * np.maximum(voltage - settings.T, 0.0)
+    return settings.g_w * np.maximum(voltage - settings.T, 0.0)
 
 
 MODELS = {
@@ -174,7 +174,7 @@ def plot_comparison():
     figure.text(
         0.5,
         0.925,
-        f"beta={settings.beta:g}, tau_w={settings.tau_w:g} ms; smooth width={functions.SMOOTH_WIDTH:g} mV",
+        f"g_w={settings.g_w:g}, tau_w={settings.tau_w:g} ms; smooth width={functions.SMOOTH_WIDTH:g} mV",
         ha="center",
         fontsize=9.5,
         color="#5f6368",

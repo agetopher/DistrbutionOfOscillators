@@ -71,7 +71,7 @@ def simulate(cmd, seed, D=2.5, tf=18000.0):
 def segment_traces(t, V):
     """Per-segment mean dorsal-muscle trace over the steady-state window."""
     keep = t >= 0.5 * t[-1]
-    st = np.array([V[dm[seg[dm] == k]].mean(0)[keep] for k in range(6)])
+    st = np.array([V[dm[seg[dm] == k]].sum(0)[keep] for k in range(6)])
     return t[keep], st - st.mean(axis=1, keepdims=True)
 
 
@@ -165,7 +165,7 @@ def run(n_seed=3, save=True):
         ax.set_xlabel("time (s)") if row == 1 else ax.set_xticklabels([])
 
     fig.suptitle("Command-dependent wave-direction reversal — full 102-cell network, "
-                 f"steady 2.5 pA, β={settings.beta}", fontsize=12)
+                 f"steady 2.5 pA, g_w={settings.g_w}", fontsize=12)
     fig.tight_layout(rect=[0, 0, 1, 0.94])
     if save:
         fname = os.path.join(MEDIA_DIR, 'wave_direction_reversal.png')

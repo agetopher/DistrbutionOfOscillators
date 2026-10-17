@@ -62,7 +62,7 @@ def discover_roots(branch, drive=3.0):
     for voltage in np.linspace(-80.0, 0.0, 33):
         uniform_voltage = np.full(segment.N_CELLS, voltage)
         recovery = np.maximum(
-            settings.beta * (uniform_voltage - settings.T), 0.0
+            settings.g_w * (uniform_voltage - settings.T), 0.0
         )
         seeds.append(np.concatenate([uniform_voltage, recovery]))
 
@@ -261,7 +261,7 @@ def plot(results, output):
         "Why the single-seed bifurcation plot misses equilibria\n"
         r"multistart roots have small $\|F(x^*)\|_\infty$ and positive "
         r"Re$(\lambda)$; absence from one continuation is not nonexistence"
-        fr"   |   $\beta={settings.beta:g}$, $\tau_w={settings.tau_w:g}$ ms",
+        fr"   |   $g_w={settings.g_w:g}$, $\tau_w={settings.tau_w:g}$ ms",
         fontsize=13,
     )
     figure.tight_layout(rect=(0, 0, 1, 0.93))
@@ -272,7 +272,7 @@ def plot(results, output):
 
 def run(output=OUTPUT):
     settings.reset_defaults()
-    settings.beta = 1.03
+    settings.g_w = 1.03
     settings.tau_w = 400.0
     segment.configure()
 

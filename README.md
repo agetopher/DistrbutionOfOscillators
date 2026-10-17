@@ -194,7 +194,7 @@ settings.G_gap = 0.02
 ```
 
 The baseline uses `G_syne=0.07`, `G_syni=0.05`, `G_gap=0.03`,
-`beta=1.03`, and `tau_w=400 ms`. Connectivity matrices and applied-current
+`g_w=1.03`, and `tau_w=400 ms`. Connectivity matrices and applied-current
 vectors are circuit-specific and must be supplied by the experiment.
 
 Existing experiments follow the same rule: reset first, then declare only

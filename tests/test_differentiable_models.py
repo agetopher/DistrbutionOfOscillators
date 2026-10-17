@@ -63,7 +63,7 @@ def test_smooth_recovery_is_nonnegative_and_asymptotically_correct():
     recovery = functions.smooth_winf(voltage)
     assert np.all(recovery >= 0.0)
     assert recovery[0] < 0.002
-    assert abs(recovery[-1] - settings.beta * 25.0) < 0.003
+    assert abs(recovery[-1] - settings.g_w * 25.0) < 0.003
 
 
 def test_bistable_to_leak_homotopy_has_exact_endpoints():
@@ -103,4 +103,4 @@ def test_smooth_xppaut_declares_active_smoothing_parameter():
     source = SMOOTH_ODE.read_text()
     assert f"par eps={functions.SMOOTH_WIDTH:g}" in source
     assert "sl(v)=0.5*(1+tanh((v-vl)/eps))" in source
-    assert "winf(v)=0.5*beta*((v-vt)+sqrt((v-vt)^2+eps^2))" in source
+    assert "winf(v)=0.5*g_w*((v-vt)+sqrt((v-vt)^2+eps^2))" in source

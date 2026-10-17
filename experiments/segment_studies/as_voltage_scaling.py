@@ -58,8 +58,8 @@ def analyze_run(branch, drive, multiplier, args):
     time = time[cutoff:] - time[cutoff]
     voltage = voltage[:, cutoff:]
 
-    dorsal = voltage[segment.CLASSES == 8].mean(axis=0)
-    ventral = voltage[segment.CLASSES == 9].mean(axis=0)
+    dorsal = voltage[segment.CLASSES == 8].sum(axis=0)
+    ventral = voltage[segment.CLASSES == 9].sum(axis=0)
     dv_activity = dorsal - ventral
     try:
         reference_peaks, reference_period = frequency_locking.reference_peak_times(
@@ -216,7 +216,7 @@ def write_results(runs, output, args):
             "G_syne": settings.G_syne,
             "G_syni": settings.G_syni,
             "G_gap": settings.G_gap,
-            "beta": settings.beta,
+            "g_w": settings.g_w,
             "tau_w_ms": settings.tau_w,
             "k_syn": settings.k_syn,
         },

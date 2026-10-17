@@ -55,8 +55,8 @@ def analyze_run(branch, drive, ablation_label, ablated, args):
     time = time[cutoff:] - time[cutoff]
     voltage = voltage[:, cutoff:]
 
-    dorsal = voltage[segment.CLASSES == 8].mean(axis=0)
-    ventral = voltage[segment.CLASSES == 9].mean(axis=0)
+    dorsal = voltage[segment.CLASSES == 8].sum(axis=0)
+    ventral = voltage[segment.CLASSES == 9].sum(axis=0)
     reference = dorsal
     dv_activity = dorsal - ventral
     try:
@@ -138,7 +138,7 @@ def analyze_run(branch, drive, ablation_label, ablated, args):
         "ablation": ablation_label,
         "ablated_indices": list(ablated),
         "reference_frequency_hz": 1000.0 / reference_period,
-        "frequency_reference": "mean dorsal muscle voltage",
+        "frequency_reference": "summed dorsal muscle voltage",
         "dv_amplitude_mv": float(np.ptp(dv_activity)),
         "dorsal_mean_amplitude_mv": float(np.ptp(dorsal)),
         "ventral_mean_amplitude_mv": float(np.ptp(ventral)),

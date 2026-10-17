@@ -11,7 +11,7 @@ trace, so one function serves frequency, phase, amplitude and cycle position.
 Primary readout: the D-V signal
 -------------------------------
 Muscle activation is read from the dorsal-minus-ventral signal
-``dv = mean(dorsal muscle V) - mean(ventral muscle V)`` (``analysis.dorsoventral_activity``),
+``dv = sum(dorsal muscle V) - sum(ventral muscle V)`` (``analysis.dorsoventral_activity``),
 the bending drive.  Its fundamental swing grows with both side amplitudes *and* with
 alternation (antiphase sides add, in-phase sides cancel), so one number scores
 locomotor output.  The activation ratio, cycle-position lags and the whole-network
@@ -251,8 +251,8 @@ def graded_segment_summary(time, voltage, classes, control=None):
     earlier call, used for activation ratios and recruitment.
     """
     classes = np.asarray(classes)
-    dorsal = voltage[classes == 8].mean(axis=0)
-    ventral = voltage[classes == 9].mean(axis=0)
+    dorsal = voltage[classes == 8].sum(axis=0)
+    ventral = voltage[classes == 9].sum(axis=0)
     dv = dorsal - ventral
     f = reference_frequency(time, [dorsal, ventral])  # not dv: see module docstring
     f_neuron = neuron_frequency(time, voltage[classes <= 7])
