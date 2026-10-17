@@ -1,4 +1,116 @@
-# DEV_LOG
+# Dev log
+
+## 2026-10-05 — hpc: campaign build steps 1–4 (dev agent)
+
+Brief: DoO HPC campaign steps 1–4 (`src/campaign/`: params, model, metrics, score). Base 65b3f39, branch `hpc`.
+
+- Built `CampaignParams` + `apply`, vectorized proprioception wrapping `network.rhs_vw`, metrics
+  (P/A, R², UI, D−V phase, cycle CV, unwrap flag, rhythm/latched/silent), `score`/`objective`.
+- A1/A2 reproduced on the exact code path (default): control AVA −0.21241, AVB −0.25574;
+  w_ASVA_1=0 AVB −0.03200; g_B=0.2 AVB +0.18893, AVA +0.57957.
+- Finding: the 10/5 CSVs were made with one BLAS thread per joblib worker. With default threads the
+  committed knockout script gives AVA control −0.2878 (2 threads: −0.2195). `score` now pins BLAS to
+  one thread. AVA control span is roundoff-sensitive; AVB is not.
+- A3 not met: 30 s proprioception run 25.0 s (loop) → 20.2 s (vectorized, exact path) → 8.4 s with
+  `fast=True` (analytic Jacobian; not bit-identical; AVA control −0.2705). Floor is BDF step count
+  (~32k steps at rtol 1e-6), not the rhs. Machine was loaded (load avg 5–7) during timing.
+- Tests: 77 → 101 pass (+6 slow reference tests behind `DOO_SLOW=1`).
+
+## 2026-10-05 — hpc: scorer review fixes and run scaffolding (dev agent)
+
+Brief: `docs/briefs/2026-10-05_scorer_scaffolding.md`. Base 7ede9bd, branch `hpc` (local commits only).
+
+- `src/campaign/config.py`: `ScoreConfig` (all scoring choices, defaults per brief; plus `freq_band`, `penalty`,
+  `ui_pa_floor`, `frequency_rule` 'dv'|'legacy'), `hash()` = sha1[:12] of canonical JSON, `LEGACY_10_5`.
+- `score(params, command, ic, ic_seed, config, embed_config)` returns one flat row (`ROW_COLUMNS`, 50 columns +
+  optional `config_json`): flattened params (`p_*`, `gap_weights` as a `key=w;...` string), ic/ic_seed, fast,
+  config hash, git commit, BLAS threads, wall time, status/error, nfev, metrics, five `phase_step_i`. No arrays.
+  `rerun(row, save_traces=None|True|path, config=None)` rebuilds from the row (CSV strings ok) and re-simulates.
+  ICs: 'rest', 'rand' (seed), 'perturb' (seed, +-1e-6 mV on V), legacy 'randK' still parsed.
+- Metrics: D-V frequency rule (first segment with usable D-V rhythm, searched from `f_min_hz`), `side_frequency_hz`,
+  `harmonic_flag` (|f/side - 2| <= tol), `below_two_cycles`, rhythm = D-V fundamental swing >= `rhythm_pp_mv`
+  (label no longer uses the neuron reference frequency; legacy rule kept behind `frequency_rule='legacy'`),
+  UI gate (`in_band` default, `always`, `abs_pa_floor`), closed gate = NaN UI and no objective term.
+  `graded_metrics.reference_frequency` got an optional `f_min` (module default unchanged, 0.2).
+- Objective: config-driven, `ensemble_k` ICs (rest, rand1..k-1) and `mean`/`worst` aggregate; harmonic flag
+  penalized like latching; always finite. `score_ensemble` gives per-IC rows + summary (mean/worst/sd/range).
+- Inter-segment weights: `gap_weights` (sparse per-pair, keys `a-b` or `s:a-b`, 7 pair types x 5 boundaries);
+  the four named weights stay and multiply the matching entry.
+- Review item: proprioception adds kappa states only if an *effective* gain (after gating) is > 0.
+- Tests 101 -> 129 pass (+6 slow). Slow reference tests pass with the legacy config.
+- Acceptance 2 (1 BLAS thread, legacy rule, 15 s, f_min 0.2): AVA -0.2124060963, AVB -0.2557360254 (exact to
+  all digits shown in the brief). New defaults (20 s, D-V frequency, f_min 0.05): AVA -0.25657 (f 0.8549,
+  side 0.8565), AVB -0.25329 (f 0.7153, side 0.7154); neither is in band so UI is gated out (NaN).
+- Row size (56 noise-floor rows): CSV 453 B/row without config, 820 B with embedded `config_json` (364 B), gzip
+  ~130 B/row. 1e5 rows: 45 MB (82 MB embedded, 13 MB gzip); 1e6: 453 MB (820 MB, 130 MB). pyarrow absent, so
+  no Parquet figure (binary estimate ~300 B/row for numeric columns).
+- Noise floor (`experiments/campaign/noise_floor.py`, results/campaign/noise_floor_2026-10-05/): reversing
+  placement and AVB (both placements) are tight (P/A sd <= 0.001; AVA reversing P/A sd 0.0085); 'all' placement
+  AVA is IC-sensitive (P/A -0.1835 +- 0.093, range 0.28; R2 range 0.88). Exact and fast paths agree to 4 digits
+  except 'all' AVA (chaotic-like sensitivity, rest P/A -0.257 exact vs -0.283 fast). UI NaN everywhere (out of band).
+- Interpretations: 'reversing placement' = AS+DA+DB+VD+VB (ran 'all' too); `ui_pa_floor` default 0.2 is a
+  placeholder; harmonic_flag tolerance is absolute on the ratio; below_two_cycles is informational (not penalized).
+- Open: sensible K and the fast path are Chris's call; commits not split as finely as ideal (first commit holds
+  config + metrics + scorer + params).
+
+## 2026-10-05 — hpc: scorer round two (review fixes) and pilot sweep (dev agent)
+
+Brief: `docs/briefs/2026-10-05_scorer_round2_and_pilot.md`. From 3b498db.
+
+- A1 drift guard: `detrend` ('linear'), `min_cycles` (2.0) -> flag `too_few_cycles`, failure reason `too_few_cycles`, not rhythm.
+  A pure exponential relaxation is now not rhythm; the old settings label it rhythm at <0.1 Hz (tested).
+- A2 alternation: `alternation_threshold` 0.25, `alternation_fraction` 0.5 -> `alternation_flag`
+  (`alternation_lost_fraction` stored); a segment with a flat side counts as lost (my reading). `harmonic_flag` kept.
+  Frequency from the segment with the largest D-V fundamental swing (`frequency_segment`); `side_frequency_hz` taken
+  from that segment's dorsal/ventral first; `cycle_metrics` uses that segment.
+- B: flags/numbers coerced from bool, np.bool_, strings (`as_flag`, `as_float`); rows carry numpy/scipy versions,
+  BLAS, platform, CPU (`ENV_COLUMNS`); `rerun` warns on git_commit change, `+dirty` counts untracked files under src;
+  `ScoreConfig` validated, numeric fields coerced before hashing; `metric_hash` / `objective_hash` replace
+  `config_hash` in rows (rerun checks metric_hash only; rows keep `ui_raw` so UI handling can be re-scored);
+  UI capped at `ui_cap` 0.4; gap-weight keys canonical, duplicates rejected; IC identity canonical (rest seed 0,
+  rand3 == ('rand', 3)); docstrings fixed. Column `below_two_cycles` renamed `too_few_cycles`.
+- L4 note: since round one, proprioception adds kappa states only when an effective gain (after gating) is > 0, so
+  a gated run with nonzero gains under the non-matching command now has no kappa states (previously zero-matrix
+  kappa states). Physics unchanged; solver error control on those runs differs slightly; kappa_pp_mv is NaN there.
+- C: `ui_gate` adds 'max_outside' (outside band term = ui_cap; test: no upward jump at the edge) and 'off'. Default 'in_band'.
+  The objective now gates UI itself from `ui_raw` and P/A.
+- D: `experiments/campaign/pilot_sweep.py` (chunked via --params, --plot merges). Ran 14 parameters x 9 values x rest+rand1+rand2:
+  702 rows from 654 simulations, 5 invocations (814+878+849+998+262 s = ~64 min, 6 workers, machine loaded).
+  Failures: ok 576, alternation_lost 58, unwrap_flag 24, undefined (pa/dv_phase/linearity) 20, no_rhythm:latched 18,
+  no_rhythm:silent 6. No too_few_cycles. Figure results/campaign/pilot_sweep_2026-10-05/pilot_sweep.png.
+- Checks: fast tests 171 pass, 7 skipped (6 slow reference + pandas test); slow references pass (DOO_SLOW=1);
+  legacy AVA -0.2124060963, AVB -0.2557360254; the 56 noise-floor rows re-simulate under new defaults with 0 failures
+  (frequency_segment 0 everywhere, alternation lost fraction 0, P/A shifts <= 7.5e-7 from detrending).
+
+## 2026-10-05 — hpc: scorer round three (review fixes, pilot figure v2, gradient runs) (dev agent)
+
+Brief: `docs/briefs/2026-10-05_scorer_round3.md`. From 17cee1f.
+
+- A1 figure: `src/campaign/pilot_tools.py` (`annotate`, `group_stats`): mean +- s.d. over VALID ICs only (objective failure
+  reason empty). All-failed values get no statistics, only a marker; failed/total annotated; markers per reason class;
+  shared x per column; gradient axis labelled. `pilot_sweep.py --plot` writes `pilot_sweep_v2.png` (refuses to overwrite),
+  redrawn from the round-two rows (no new simulations).
+- A2 `git_commit()`: dirty if any tracked file differs from HEAD (staged or not, whole repo) or any untracked file under
+  `src/` or `data/`. Tested with a monkeypatched `_git`.
+- A3 hash split: the stored `ui`/`ui_gated_out` are gone; rows keep `ui_raw`; gating is computed in the objective only
+  (`ui_term`); `ui_gate`, `ui_pa_floor`, `pa_bands` left `METRIC_FIELDS`. `rerun` accepts an objective-only config change.
+  Old rows with a `ui` column still re-score. Note: round-two rows carry the old `metric_hash`, so `rerun` on them would
+  refuse; re-scoring (`command_objective`) works.
+- A4 validation: `penalty` must exceed `max_valid_objective()` = sum w_i * max term_i (|P/A| <= 5*unwrap_limit, |phi-.5| <= .5,
+  f in [f_min, 3], 1-R2 <= 1, UI <= cap); defaults give 7.4 vs 1000. `fast` parsed from strings; non-integer `ensemble_k` rejected.
+- A5 tests: curved drift (exp, tau 3 s), detrend bias, figure helper. Measured and now asserted:
+  linear detrend of a 20 s window biases slow rhythms down: true 0.08/0.09/0.10/0.11/0.12/0.13 Hz -> 0.0736/0.0814/0.0926/
+  0.1062/0.1193/0.1302 (no-detrend error < 0.001). Effective floor for min_cycles=2: estimated 0.1 Hz = TRUE ~0.105 Hz
+  (0.105 -> 1.999 cycles, flagged; 0.11 not). Curved drift 25 mV (tau 3 s) on a weak 0.8 Hz rhythm (1.5-2 mV per side) is
+  rejected as too_few_cycles (f_est 0.063), never accepted at a wrong frequency; 3 mV per side is recovered (0.8 Hz); 40 mV drift
+  rejects even 3 mV. Detrend method and alternation threshold untouched (Chris's decisions).
+- B `CampaignParams.drive_gradient_mode` 'raw' (default) | 'mean_preserving'; scales clipped at 0 in both modes, normalisation
+  uses the clipped scales; rows carry `p_drive_gradient_mode` and `drive_clipped` (no clipping occurs for g in [-0.2, 0.2]).
+  `pilot_sweep.py --base k=v` sweeps around a modified base. `score_with_traces` added.
+- Gradient runs: `results/campaign/pilot_gradient_mean_preserving_2026-10-05/` (54 sims, 168 s; rows, config.json, figure
+  pilot_gradient_mean_preserving.png, gradient_table.csv). Kymograms: `results/campaign/pilot_gradient_kymograms_2026-10-05/kymograms.png`.
+- Checks: 191 pass, 7 skipped; slow references pass (DOO_SLOW=1); legacy AVA -0.2124060963, AVB -0.2557360254.
+
 
 ## 2026-10-17 — Meeting follow-ups (branch `meeting-followups`, from testing 96af2c9)
 
@@ -46,3 +158,42 @@ E=-85,-100,-150: pulse at 50 % ISI changes timing <= 0.05 cycle; at 90 % ISI all
 **Part 3b.** `experiments/whole_network/einh_sweep.py`, out `results/einh_2026-10-17/whole_network/` (whole_network_einh.csv, whole_network_einh_kymograms.png). No neurons latch at any E_inh; 5-6 silent neurons under AVB and AVA at -85 (as at -100 AVB).
 Span (cycles) AVA / AVB: -50: +0.073 / -0.124; -85: +0.008 / -0.244; -100: -0.212 / -0.256 (= reference); -150: -0.200 / -0.296. Segment D-V frequencies locked (<2 % spread) in all rows except AVA at -100 (spread 7.9 %, 0.878 -> 0.812 Hz head to tail).
 Open: 3a grid title slightly clipped; no automated tests for the two new scripts.
+
+## 2026-10-17 — Core rewrite (branch `core-rewrite`, from hpc c30b47e; tag `pre-rewrite` at c30b47e, local)
+Brief: `docs/briefs/2026-10-17_core_rewrite.md`. Built `src/model.py` (frozen `Params`, connectivity, `System`: RHS + sparse analytic Jacobian with a fixed
+CSC pattern), `src/simulate.py` (canonical protocol), `src/metrics.py` (campaign metrics merged with the phasor code from graded_metrics/wave_tools, plus
+`ScoreConfig` and hashes), `src/score.py` (score/rerun/objective/ensemble), `run_campaign.py`, `scripts/wulver_array.sh` (untested), `scripts/acceptance/*`.
+Moved to `archive/` (git mv, history kept): `experiments/`, all other `src/` modules incl. `src/campaign/`, and all old tests; `archive/data` -> `../data` symlink so
+`archive/src/network.py` loads; `pytest.ini` runs `tests/` only. `xppaut/` untouched (its generators now need `archive/src` on PYTHONPATH).
+Acceptance (all machine-loaded, load avg 13-35, single-thread BLAS; outputs in the worktree's `results/core_rewrite_2026-10-17/`):
+1. RHS vs archived `campaign.model` RHS, 20 random states x 5 parameter sets (default; rich all-features; rich+gating; clipped raw gradient + placement; no-w) x 2 commands x E_inh
+   {-100, -85}: all within rtol 1e-10; sparse Jacobian equals the archived dense analytic Jacobian (1e-10) and central finite differences (rtol 1e-4). `tests/test_equivalence.py` (24 tests, includes metrics vs archived metrics on the same traces).
+2. AVB control, 30 s, first half discarded: -0.25574 (reference -0.255736), |diff| 4e-6.
+3. AVA ensemble (6 'perturb' starts, seeds 1-6, +-1e-6 mV; 30/60/90 s runs, second half analysed; same new metrics on both): span mean +- sd (min..max), f
+   old 30 s -0.247 +- 0.040 (-0.332..-0.215) f 0.865; new -0.276 +- 0.048 (-0.344..-0.214) f 0.857
+   old 60 s -0.076 +- 0.183 (-0.322..+0.282) f 0.878; new -0.254 +- 0.180 (-0.608..-0.099) f 0.869
+   old 90 s -0.020 +- 0.236 (-0.209..+0.493) f 0.876; new -0.092 +- 0.073 (-0.171..+0.061) f 0.873. Distributions overlap; AVA is irregular (span depends on window and start). Nothing tuned.
+   The single exact-rest AVA control row is NOT reproduced by one run (old -0.212, new -0.328 at 15 s analysis), same as the known thread/solver sensitivity; not pinned in tests.
+4. Pilot rerun (`scripts/acceptance/pilot_rerun.py`, 10 pilot files, 20 AVB + 10 AVA rows, same ic and config as stored; `p_beta` read as g_w): AVB all 20 classifications agree, max |d span| 0.009, median 0,
+   max |d f| 6e-5, dv_fundamental_pp new/old = 3.000 median (2.994..3.008, the mean -> sum D-V change). AVA: 10/10 classes agree, median |d span| 0.0007, max 0.12 (irregular rows).
+5. Speed, one 30 s run, 1 thread, median of 3, old default (FD Jacobian) vs core: AVA 13.69 s -> 6.03 s (2.27x), AVB 16.74 s -> 6.55 s (2.56x). Remaining time is solver Python overhead (~94k RHS calls of ~26 us).
+6. Lines of Python/shell outside `archive/`: before 20564 (experiments 12359, src 5728, tests 2253, xppaut 224); after ~1870 (src 1092, tests ~380, run_campaign 95, scripts ~190, xppaut 224).
+7. Tests: fast 43 passed / 2 skipped; `DOO_SLOW=1` 45 passed. README rewritten.
+Dropped: `settings` globals, `functions.py` (membrane equations folded into `model`), smooth/differentiable models, synaptic fatigue SF, the 'fast' flag and 'legacy' frequency rule/`LEGACY_10_5` (so `ScoreConfig` has no `fast`/`frequency_rule`
+fields: **metric/objective hashes of the new code differ from every earlier row**), `score_with_traces` (use `rerun(save_traces=True)`), `pilot_tools` (archived), the `ui` fallback in `ui_term`, per-segment `dv_phase_per_segment` output.
+Added: `E_inh` as a `Params` field (default -100; new column `p_E_inh`); `beta` is `g_w` throughout; blank table cells = default and placement `none` = no neuron keeps w (run_campaign).
+Open: default `analysis_ms` stays 20 s (ScoreConfig), so the default AVB span is -0.2533 vs -0.2557 at the 15 s canonical window; `rhythm_pp_mv` still 5.0 (pending Chris).
+
+## 2026-10-17 — Core rewrite, review fix round (same branch)
+1. `wulver_array.sh`: `mkdir -p logs` documented as required before sbatch; `eval "$(conda shell.bash hook)"`; `set +u` around `conda activate`.
+2. `run_campaign.py`: validates the whole table first (unknown columns, non-numeric/bad-bool cells, bad ic/ic_seed/command, duplicate gap keys; exit 2, nothing written); never overwrites
+   (writes `rows_a_b.csv.partial`, renames on completion, refuses with exit 1 if either name exists); a run-time failure becomes a status row; negative indices exit 2; a surplus array task exits 0 with no file.
+   Resubmitting a finished chunk is refused (delete the file to rerun) -- chosen over skip-rows for simplicity.
+3. `simulate()` sets `sol.blas_threads` inside the threadpool limit; `score` records it (test: 1).
+4. `rerun` refuses rows without/with a different `metric_hash` ("predates the core rewrite") unless `force=True`; `config_from_dict` and `params_from_dict` raise on unknown keys (`fast`, `frequency_rule`, `p_beta` -> "renamed to g_w");
+   `command_objective` raises for a row without `ui_raw`. `rerun` passes only `p_*` columns to `params_from_dict`.
+5. `model.parse_bool` (true/false/1/0/1.0/0.0/yes/no, any case; else ValueError).
+6. `_pos_dwdv`/`_pos_vv` found by searching the sorted pattern keys; removed `Params.replace`, `ScoreConfig.replace` (tests use `dataclasses.replace`), `row_to_params`, `System.active` (now `model.NEURON`); docstring notes the V = H branch.
+7. `pilot_rerun.py` now also reruns 4 old non-rhythm rows per command, strips the removed `fast`/`frequency_rule` config keys (asserting their defaults). Result (v2, 24 AVB + 14 AVA rows): AVB 24/24 classes agree (4/4 old non-rhythm), numbers unchanged
+   from before; AVA 13/14 agree (3/4 old non-rhythm). The one change: rows_G_syne G_syne=0.11 AVA rest, old `latched` (D-V pp 4.77 mean) -> now `rhythm` (pp 14.30 = 3x): the fixed `rhythm_pp_mv`=5.0 threshold now sits on a summed signal, so it is 3x easier to pass. Not a model difference.
+Tests: fast 47 passed / 2 skipped; `DOO_SLOW=1` 49 passed (AVB check -0.25574 within 1e-4). Default analysis window untouched (20 s).
