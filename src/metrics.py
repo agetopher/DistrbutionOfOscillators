@@ -211,8 +211,9 @@ def fundamental_frequency(time, trace, f_min):
     dt_ms, n = float(np.median(np.diff(time))), trace.size
     window = np.hanning(n)
     centered = (trace - np.average(trace, weights=window)) * window
-    spectrum = np.abs(np.fft.rfft(centered, int(2 ** np.ceil(np.log2(8 * n)))))
-    freqs = np.fft.rfftfreq(int(2 ** np.ceil(np.log2(8 * n))), d=dt_ms / 1000.0)
+    n_fft = int(2 ** np.ceil(np.log2(8 * n)))
+    spectrum = np.abs(np.fft.rfft(centered, n_fft))
+    freqs = np.fft.rfftfreq(n_fft, d=dt_ms / 1000.0)
     band = (freqs >= f_min) & (freqs <= F_MAX_HZ)
     if not band.any():
         return np.nan

@@ -69,3 +69,22 @@ def test_jacobian_matches_finite_differences(name):
         h, J = 1e-6, new.jac(0.0, x).toarray()
         fd = np.column_stack([(new.rhs(0, x + h * e) - new.rhs(0, x - h * e)) / (2 * h) for e in np.eye(new.n)])
         np.testing.assert_allclose(J, fd, rtol=1e-4, atol=1e-6)
+
+
+@pytest.mark.parametrize("command", model.COMMANDS)
+def test_metrics_match_archived_campaign_metrics(command):
+    """Merged/trimmed metrics give the archived values (default 'dv' frequency rule) on the same simulated traces."""
+    import metrics
+    import simulate
+    from campaign import metrics as old_metrics
+    from campaign.config import ScoreConfig as OldConfig
+
+    sol = simulate.simulate(model.Params(), command, duration_ms=9000.0)
+    t, V = sol.t[300:] - sol.t[300], sol.y[:model.N, 300:]
+    kw = dict(min_cycles=0.0)
+    a = old_metrics.run_metrics(t, V, config=OldConfig(duration_ms=9000.0, analysis_ms=6000.0, **kw))
+    b = metrics.run_metrics(t, V, metrics.ScoreConfig(duration_ms=9000.0, analysis_ms=6000.0, **kw))
+    for k, v in b.items():
+        np.testing.assert_allclose(np.asarray(a[k], dtype=float) if k != "classification" else 0.0,
+                                   np.asarray(v, dtype=float) if k != "classification" else 0.0, rtol=1e-9, atol=1e-12, err_msg=k)
+    assert a["classification"] == b["classification"]
