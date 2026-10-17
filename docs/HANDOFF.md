@@ -108,3 +108,17 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: We're collapsing the code to one model and one scoring pipeline for the cluster runs, checked against the old code, and archiving the exploratory scripts.
 - Decisions needed: none new; `rhythm_pp_mv` (5 vs 15 mV) still open before HPC runs.
 - Commits / branches / files: brief (this commit); `core-rewrite` in progress.
+
+## 2026-10-17 — The core rewrite reproduces the model exactly, runs ~2.5× faster in ~1/10 of the code, and is ready to merge
+- What was done: `dev` built `core-rewrite` (from `hpc` @ c30b47e, tag `pre-rewrite`; commits b164f7e…2510ee8, fix round 6a9b891): `src/model.py` (frozen `Params`, RHS + sparse analytic Jacobian), `src/simulate.py`, `src/metrics.py`, `src/score.py`, `run_campaign.py` + `scripts/wulver_array.sh`; old experiments, modules and tests moved to `archive/`. `reviewer` ran (physics sound; plumbing issues fixed in 6a9b891). Lead reran tests, AVB, timing, and a `run_campaign` smoke test (bad cell, renamed column, good run, resubmit).
+- Result (tested scope: whole network, canonical protocol, this Mac, single thread):
+  - RHS equals the archived campaign model to 1e-10 at random states across all features; Jacobian matches finite differences (reviewer also checked line by line).
+  - AVB span −0.25574 (reference −0.2557). One 30 s run: 6–6.6 s vs 13.7–16.7 s (2.3–2.6×).
+  - Pilot rows rerun: AVB 24/24 classes agree, spans within 0.009; AVA 13/14 (the one change is a latched row whose D−V swing, now 3×, clears `rhythm_pp_mv` = 5). Amplitudes ×3.000 (sum vs mean).
+  - AVA single exact-rest run −0.328 (old −0.212); ensembles of 6 starts overlap but are wide (60 s mean −0.08 old vs −0.25 new), n too small to say more.
+  - Non-archive code ~20.5k → ~1.9k lines; 47 fast tests pass (49 with `DOO_SLOW=1`).
+  - `run_campaign` validates the whole table first, never overwrites, turns row failures into error rows, records BLAS threads = 1.
+- Why it matters: the HPC campaign can run on one small audited code path at about half the cost per run.
+- Say it to a collaborator: The cluster code is now one model and one scoring pipeline, checked equation by equation against the old code, and it runs about two and a half times faster.
+- Decisions needed (Chris): merge `core-rewrite` (into `hpc`, then `testing`?); analysis window 20 s (scorer default) vs 15 s (reference); `rhythm_pp_mv` 5 vs 15 mV; SLURM template untested on Wulver (account/partition/module placeholders).
+- Commits / branches / files: `core-rewrite` @ 6a9b891, not merged, not pushed; outputs `results/core_rewrite_2026-10-17/` (main checkout).
