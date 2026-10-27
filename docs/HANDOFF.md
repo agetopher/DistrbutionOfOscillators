@@ -148,3 +148,12 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The mechanical worm model runs in our environment and on the cluster; next we decide how neural output becomes body curvature and what the body is scored on.
 - Decisions needed (Chris): one-stage vs two-stage loop; D−V → curvature mapping (interpolation 6 → 95 points, gain, muscle low-pass, sign); body score (speed along the commanded direction, wavelength, efficiency).
 - Commits / branches / files: none.
+
+## 2026-10-27 — First HPC rounds vary six parameters only: G_syne, G_syni, one G_gap, I_AVA, I_AVB, tau_w, g_w
+- What was done: walked Chris through the HPC status and `src/model.py` section by section; Chris set the scope of the first campaign rounds.
+- Result (tested scope): no code run; decision only.
+- Decisions made (Chris): free parameters are $G_{syne}$, $G_{syni}$, one gap conductance ($G_{gap,intra} = G_{gap,inter}$, tied), $I_{AVA}$, $I_{AVB}$, $\tau_w$, $g_w$. Held at defaults: proprioception off ($g_B = g_A = 0$), drive gradient 0, motif and per-pair gap weights 1, $E_{inh} = -100$ mV, gating off, placement = all neuron classes. By convention only: the code keeps the other features (tested) and nothing enforces the set; the DE runner (not yet built) must write one $G_{gap}$ into both fields.
+- Why it matters: a 7-dimensional search is cheap enough to run first and keeps the result interpretable; fancier features come later.
+- Say it to a collaborator: The first cluster runs search only the synaptic and gap conductances, the two command drives and the two recovery parameters; everything else stays at the published defaults.
+- Decisions needed (Chris): search bounds for each of the seven parameters (memory notes $g_w \ge 1.0$ as a floor); everything listed in the 10/27 status review (DE runner, Wulver smoke job, body stage).
+- Commits / branches / files: this entry on `testing`.
