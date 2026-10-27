@@ -157,3 +157,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The first cluster runs search only the synaptic and gap conductances, the two command drives and the two recovery parameters; everything else stays at the published defaults.
 - Decisions needed (Chris): search bounds for each of the seven parameters (memory notes $g_w \ge 1.0$ as a floor); everything listed in the 10/27 status review (DE runner, Wulver smoke job, body stage).
 - Commits / branches / files: this entry on `testing`.
+
+## 2026-10-27 — Under AVB the default model's wave runs tail→head, the wrong way; the campaign is meant to fix that
+- What was done: walked Chris through `src/metrics.py`; checked the P/A sign on a synthetic wave (each segment 100 ms behind the one in front, 0.5 Hz): span +0.25, so **positive P/A = head leads**.
+- Result (tested scope: sign convention only; no new simulation): the AVB reference −0.2557 means the tail leads, opposite to the forward target band (+1.24 to +1.63). Chris confirms this is the known state of the model, and the optimization is expected to reverse it. **Correction:** the 10/17 entries that call AVB "a head→tail wave" have the direction wrong; their numbers stand.
+- Why it matters: the AVB P/A term starts about 1.5 cycles outside its band. Each step is capped by `unwrap_limit` = 0.4 cycle (a larger step fails the run), while the top of the AVB band needs a mean step of 0.33, so a solution near the top of the band with uneven steps can be rejected as failed.
+- Say it to a collaborator: In the default model the forward command's wave runs backward (tail to head); finding conductances that turn it around is the first job of the search.
+- Decisions needed (Chris): none new. Noted for later: `cycle_cv` uses the strongest segment, while the metrics docstring says segment 0 (doc fix or code fix).
+- Commits / branches / files: this entry on `testing`.
