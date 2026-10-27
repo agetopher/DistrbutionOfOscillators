@@ -149,7 +149,7 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Decisions needed (Chris): one-stage vs two-stage loop; D−V → curvature mapping (interpolation 6 → 95 points, gain, muscle low-pass, sign); body score (speed along the commanded direction, wavelength, efficiency).
 - Commits / branches / files: none.
 
-## 2026-10-27 — First HPC rounds vary six parameters only: G_syne, G_syni, one G_gap, I_AVA, I_AVB, tau_w, g_w
+## 2026-10-27 — First HPC rounds vary seven parameters only: G_syne, G_syni, one G_gap, I_AVA, I_AVB, tau_w, g_w
 - What was done: walked Chris through the HPC status and `src/model.py` section by section; Chris set the scope of the first campaign rounds.
 - Result (tested scope): no code run; decision only.
 - Decisions made (Chris): free parameters are $G_{syne}$, $G_{syni}$, one gap conductance ($G_{gap,intra} = G_{gap,inter}$, tied), $I_{AVA}$, $I_{AVB}$, $\tau_w$, $g_w$. Held at defaults: proprioception off ($g_B = g_A = 0$), drive gradient 0, motif and per-pair gap weights 1, $E_{inh} = -100$ mV, gating off, placement = all neuron classes. By convention only: the code keeps the other features (tested) and nothing enforces the set; the DE runner (not yet built) must write one $G_{gap}$ into both fields.
