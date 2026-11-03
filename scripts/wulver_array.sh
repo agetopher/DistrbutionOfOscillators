@@ -21,7 +21,8 @@ OUT=${2:?output dir}
 CHUNK=${3:?rows per task}
 
 module purge
-module load Miniforge3            # or whatever provides conda on Wulver
+module load wulver
+module load Miniforge3
 eval "$(conda shell.bash hook)"
 set +u   # conda activate scripts use unset variables
 conda activate doo

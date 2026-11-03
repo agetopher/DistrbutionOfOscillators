@@ -21,6 +21,7 @@ shift
 module purge > /dev/null 2>&1
 module load wulver
 module load Miniforge3
+eval "$(conda shell.bash hook)"   # activate without `conda init` (the base install is read-only on Wulver)
 set +u   # conda activate scripts use unset variables
 conda activate doo
 set -u
