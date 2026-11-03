@@ -235,5 +235,6 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Result (tested scope: local Mac, 3 starts, last 20 s of 30 s): J = 1.323 (default 2.50); all 6 runs pass (rhythm, no flags). AVB: P/A +0.22 / +0.23 / +0.48 (head → tail, the right direction, short of the 1.24–1.63 band), f 0.53–0.55 Hz, cycle CV 0.15–0.22 (irregular). AVA: P/A −0.68 / −1.59 / −0.56 (start-dependent; one start overshoots the band), f 0.52–0.53 Hz. The UI term never counts (P/A is never inside its band). G_syni sits at 0.185, near the box edge 0.20.
 - Why it matters: first evidence that the fictive optimization can flip AVB's direction without proprioception; the remaining gap is span, not sign.
 - Say it to a collaborator: The optimizer found settings where the forward command drives a head-to-tail wave, but the wave covers about a quarter of the worm's body phase span.
-- Decisions needed: compare to Wulver's reported best energy (machine consistency); whether to widen the G_syni bound; whether AVB's cycle irregularity needs a term.
+- Machine check: Wulver reported J = 1.3242 for the same point; local J = 1.3230 (agree to 0.1%, not bit-identical; AVA is the rounding-sensitive command).
+- Decisions needed: whether to widen the G_syni bound; whether AVB's cycle irregularity needs a term.
 - Commits / branches / files: this entry only.
