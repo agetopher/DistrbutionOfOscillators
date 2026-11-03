@@ -10,3 +10,4 @@ dependencies:
   - scipy=1.13.1
   - threadpoolctl=3.6.0
   - pytest
+  - matplotlib-base=3.8.0   # only for tests/test_equivalence.py (the archived model imports it)

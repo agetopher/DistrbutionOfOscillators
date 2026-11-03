@@ -198,3 +198,13 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The optimizer runs locally, scores candidates exactly as the scoring code does, and survives being stopped and restarted; one generation takes about two minutes on eight cores.
 - Decisions needed (Chris): merge `de-runner` into `testing`; stopping rule (tol 0.01 vs 0, generation count); cores per Wulver job; whether to narrow the drive ranges if early generations are mostly silent.
 - Commits / branches / files: `de-runner` @ 350be7a (worktree `.claude/worktrees/agent-afb8549e9f0e8f2c1`), not merged, not pushed. Dry-run outputs there under `results/de_runner_2026-11-03/` were made before the fix (gen files not scipy-consistent); disposable.
+
+## 2026-11-03 — A 3-generation local DE run works end to end at full length; a separate `doo` environment is ready for Wulver
+- What was done: merged `de-runner` into `testing` (772d37c, Chris's OK); ran `run_de.py` locally (30 s runs, pop 20, K = 3, initial + 2 generations, 8 workers; `results/de_local_2026-11-03/`). Added `environment-doo.yml` (Python 3.9, numpy 1.26.4, scipy 1.13.1, threadpoolctl 3.6.0, pytest, matplotlib-base 3.8.0); the three Wulver scripts now activate `doo`; README and the (untracked) root CLAUDE.md updated.
+- Result (tested scope: this Mac):
+  - DE: 360 rows logged; 118–149 s per generation; best J stays at the default point (2.50) over 3 generations; candidates with finite J (no failed command) grow 3 → 7 → 8 of 20; about 30 of 120 runs pass each generation (failures mostly silent or latched). Three generations only test the machinery, not the optimization.
+  - `doo` built from the file on macOS; `DOO_SLOW=1` suite 52 passed. Without matplotlib the 24 equivalence tests are silently skipped (the archived model imports it), hence matplotlib-base in the file. Not yet built on Linux.
+- Why it matters: the optimizer and its environment are ready for the Wulver smoke test.
+- Say it to a collaborator: The optimizer runs end to end on full-length simulations, and we have a small portable environment for the cluster.
+- Decisions needed (Chris): stopping rule (tol 0.01 vs 0, generation count); cores per Wulver job (40/60/120 divide a generation evenly).
+- Commits / branches / files: `testing` @ 772d37c (merge), 0333d27 (env), + this commit. Nothing pushed.
