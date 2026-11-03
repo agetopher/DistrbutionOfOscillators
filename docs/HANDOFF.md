@@ -216,3 +216,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The body model will take the six dorsal-minus-ventral signals, interpolated smoothly along the body and scaled to ±1, as the curvature the muscles try to impose; how muscle activation filters the voltage is still to be modelled.
 - Decisions needed (Chris): DE stopping rule (tol 0.01 vs 0); muscle activation model after the literature check.
 - Commits / branches / files: this entry on `testing`.
+
+## 2026-11-03 — The Wulver smoke test passes; the first fictive DE run is submitted
+- What was done (Chris, on Wulver): created the `doo` environment (conda via `eval "$(conda shell.bash hook)"`; `conda init` fails there because the base install is read-only), ran `scripts/wulver_smoke.sh` (passed), submitted `scripts/wulver_de.sh` (suggested: 40 cores, 1000M per core, 4 h, `--maxiter 100 --tol 0`).
+- Result (tested scope: Chris's report; lead has not seen the logs): environment, test suite incl. the AVB reference, campaign runner and parallel runs work in a Wulver job. Per-run timing not yet recorded.
+- Why it matters: the first optimization over the seven parameters is running on the cluster.
+- Say it to a collaborator: The cluster setup checks out and the first optimization run is going.
+- Decisions needed: none new.
+- Commits / branches / files: this entry on `testing`. Nothing pushed (Wulver copy via rsync).
