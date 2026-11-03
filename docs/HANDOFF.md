@@ -165,3 +165,16 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: In the default model the forward command's wave runs backward (tail to head); finding conductances that turn it around is the first job of the search.
 - Decisions needed (Chris): none new. Noted for later: `cycle_cv` uses the strongest segment, while the metrics docstring says segment 0 (doc fix or code fix).
 - Commits / branches / files: this entry on `testing`.
+
+## 2026-11-03 — First DE runs: scipy DE, log box default ÷4…×4 over the seven parameters, K = 3 (mean), population 20
+- What was done: walked Chris through `score.py` and `run_campaign.py`; agreed that the missing piece is the optimizer and that it wraps `score.objective` with `scipy.optimize.differential_evolution` (scipy 1.13) without changing model, metrics or scorer.
+- Result (tested scope): no code run; decisions only.
+- Decisions made (Chris):
+  - Search box: each of $G_{syne}, G_{syni}, G_{gap}, I_{AVA}, I_{AVB}, \tau_w, g_w$ from default ÷ 4 to default × 4, searched in log scale; $g_w$ floored at 1.0 (segment-level floor). Ranges: $G_{syne}$ 0.0175–0.28, $G_{syni}$ 0.0125–0.20, $G_{gap}$ 0.0075–0.12 nS; $I_{AVA}$ 0.75–12, $I_{AVB}$ 0.63–10 pA; $\tau_w$ 100–1600 ms; $g_w$ 1.0–4.1 nS. Reason for ×4: the 10/5 pilot needed $\tau_w \approx 1500$ ms to bring the rhythm into 0.25–0.6 Hz.
+  - Ensemble: K = 3 starts per parameter set and command (rest + rand seeds 1, 2), aggregated by the mean.
+  - Population: 20 per generation (as in past runs), passed as an explicit initial population that includes the default point.
+- Lead proposals (defaults, not decided): polish off; every evaluation logged to disk as it happens; resume from the last saved population; split each generation into its 20 × 2 × 3 = 120 simulations across cores so K = 3 costs little wall time.
+- Why it matters: this fixes what the first DE run searches and how noisy its score is.
+- Say it to a collaborator: The first optimization searches the conductances, drives and recovery parameters within a factor of four of their defaults, scoring each candidate from three starting states.
+- Decisions needed (Chris): number of generations / stopping rule; cores per Wulver job (depends on allocation).
+- Commits / branches / files: this entry on `testing`.
