@@ -23,8 +23,8 @@ CHUNK=${3:?rows per task}
 module purge
 module load wulver
 module load Miniforge3
-eval "$(conda shell.bash hook)"
 set +u   # conda activate scripts use unset variables
+eval "$(conda shell.bash hook)"
 conda activate doo
 set -u
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
