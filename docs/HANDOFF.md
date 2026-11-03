@@ -238,3 +238,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Machine check: Wulver reported J = 1.3242 for the same point; local J = 1.3230 (agree to 0.1%, not bit-identical; AVA is the rounding-sensitive command).
 - Decisions needed: whether to widen the G_syni bound; whether AVB's cycle irregularity needs a term.
 - Commits / branches / files: this entry only.
+
+## 2026-11-03 18:30 — Meeting handout proposes optimizing on locomotion, and the equations note now matches the summed D−V
+- What was done: (1) Meeting handout `docs/meetings/2026-11-03_optimization_objective.pdf` (9f6338a, refocused e99f50f), led by locomotion. Arm L optimizes body output (distance along the commanded direction, speed, body wavelength and frequency, efficiency; terms not chosen) and records fictive metrics; Arm F is the fictive DE now on Wulver, with locomotion measured afterwards on its best sets. Both share parameters, box, population, starts and seeds; a 2×2 optimized-on × measured-on table. Cost estimate: Arm L ≈ 13 core-min per evaluation vs 1.5 (≈ 4 h vs 0.5 h per 100 generations on 120 cores; the body time is an estimate, not timed on Wulver). Six discussion questions; fictive loss and scoring code kept as reference. (2) `docs/model/model_equations.tex` (untracked, PDF rebuilt): §2.2 renamed "Muscle Voltage Mechanics / Muscle Activation"; muscle time constant $\tau_m = C/(g\,m_1)$ (10 ms) stated; output now $D_s = \sum_{\mathrm{DM}(s)} V_i - \sum_{\mathrm{VM}(s)} V_i$ (the 1/3 removed), matching `src/metrics.py`.
+- Result (tested scope): documents only; no simulations.
+- Why it matters: the 2023 draft scored fictive output against worm targets; with simple-worm we can score crawling directly, and comparing the arms tests whether fictive targets predict locomotion.
+- Say it to a collaborator: We propose optimizing the circuit for how well the simulated worm crawls, and comparing that with optimizing the fictive pattern.
+- Decisions needed (Chris, after the meeting): locomotion loss terms and targets; ±1 scaling vs a fixed gain; muscle activation model; fair comparison (equal generations vs equal compute); wavelength target; rod sign check before Arm L.
+- Commits / branches / files: 9f6338a, e99f50f (PDF on testing); `docs/model/` is still untracked.
