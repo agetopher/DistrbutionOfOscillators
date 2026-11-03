@@ -178,3 +178,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The first optimization searches the conductances, drives and recovery parameters within a factor of four of their defaults, scoring each candidate from three starting states.
 - Decisions needed (Chris): number of generations / stopping rule; cores per Wulver job (depends on allocation).
 - Commits / branches / files: this entry on `testing`.
+
+## 2026-11-03 — A Wulver smoke test is ready and passes locally; `dev` is building the DE runner
+- What was done: brief `docs/briefs/2026-11-03_de_runner.md` (Chris's DE settings; lead defaults rand1bin, F 0.5, CR 0.7 from the lab's `DiffEvo.py`, polish off, vectorized fan-out); `dev` launched on `de-runner` from `testing` @ f8eddc0. Lead wrote `scripts/wulver_smoke.sh` (account `diekman`, `module load wulver` + `Miniforge3` as in `Code/Celegans_HPC/submit.sh`): environment and scipy ≥ 1.9 check, `DOO_SLOW=1` tests, a 2-row campaign, 4 parallel 30 s runs.
+- Result (tested scope: this Mac, `module`/`conda` stubbed, 4 cores): all steps OK in 85 s; 49 tests pass incl. the AVB reference; campaign rows AVB P/A −0.2533 (20 s window), AVA −0.3196, 6–7 s per run; 4 parallel runs 7.2 s each (vs ~6 s alone).
+- Why it matters: one 30-minute job tells us whether Wulver's environment runs the core and how fast, before any DE time is spent.
+- Say it to a collaborator: We have a short test job for the cluster and the optimizer is being built.
+- Decisions needed: none new. Caveat: `environment.yml` is a macOS-arm64 export and cannot be rebuilt on Wulver; the smoke test assumes Chris's existing Wulver env `simple-worm-scripts`.
+- Commits / branches / files: `testing` @ f8eddc0; `de-runner` in progress.
