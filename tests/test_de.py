@@ -47,3 +47,13 @@ def test_runner_equals_objective(tmp_path):
     for j, x in zip(J, X):
         assert j == score.objective(run_de.decode(x), SHORT)[0]
     assert len((tmp_path / "evals.csv").read_text().splitlines()) == 1 + 2 * 2 * 3
+
+
+def test_gen_file_matches_scipy_population(tmp_path):
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text('{"duration_ms":3000,"analysis_ms":2000,"ensemble_k":3}')
+    res = run_de.main(["--out", str(tmp_path / "run"), "--config", str(cfg), "--pop", "5", "--maxiter", "2", "--workers", "4", "--seed", "1"])
+    z = np.load(tmp_path / "run" / "gen_0002.npz")
+    assert np.allclose(z["population"], res.population, rtol=0, atol=1e-9)
+    assert np.array_equal(z["energies"], res.population_energies)
+    assert z["best_J"] == res.fun

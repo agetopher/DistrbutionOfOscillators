@@ -9,7 +9,8 @@ row 0 the default point, the rest a seeded Latin hypercube.  ``vectorized=True``
 fan out over a process pool (``--workers``, default $SLURM_CPUS_PER_TASK else cpu_count); the main process writes results as they finish.
 
 Output (never overwritten; --out must not exist unless --resume):
-  evals.csv        one row per simulation: generation, member, the 7 values (natural units), J_c, failed, score.ROW_COLUMNS
+  evals.csv        one row per simulation: generation, member (scipy's population slot in that generation; slots are reordered
+                   when the best member is promoted to slot 0, so a member index is not a lineage), the 7 values (natural units), J_c, failed, score.ROW_COLUMNS
   gen_XXXX.npz     after each generation (0 = initial population): population (log space), energies, best_x (log), best_J, generation
   run.json         arguments, bounds, ScoreConfig JSON + hashes, git commit, versions (resume writes run_resume_N.json)
 Resume: the latest gen file's population becomes ``init`` and its saved energies are reused (no re-simulation); numbering continues and
@@ -138,10 +139,11 @@ class Runner:
         else:
             better = E <= self.energies  # scipy's deferred selection rule
             self.pop[better], self.energies[better] = X[better], E[better]
-        b = int(np.argmin(self.energies))
-        np.savez(self.out / f"gen_{self.generation:04d}.npz", population=self.pop, energies=self.energies, best_x=self.pop[b],
-                 best_J=self.energies[b], generation=self.generation)
-        print(f"gen {self.generation:4d}  best J {self.energies[b]:.4f}  failed candidates {nfail}/{len(X)}  wall {time.perf_counter() - t0:.1f} s", flush=True)
+        b = int(np.argmin(self.energies))  # scipy's _promote_lowest_energy: swap the best member into slot 0
+        self.pop[[0, b]], self.energies[[0, b]] = self.pop[[b, 0]], self.energies[[b, 0]]
+        np.savez(self.out / f"gen_{self.generation:04d}.npz", population=self.pop, energies=self.energies, best_x=self.pop[0],
+                 best_J=self.energies[0], generation=self.generation)
+        print(f"gen {self.generation:4d}  best J {self.energies[0]:.4f}  failed candidates {nfail}/{len(X)}  wall {time.perf_counter() - t0:.1f} s", flush=True)
         self.generation += 1
         return E
 
