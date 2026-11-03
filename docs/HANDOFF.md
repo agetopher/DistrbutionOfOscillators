@@ -229,3 +229,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Result (tested scope: Wulver smoke job 1482962, node n0006, `doo` env, openblas 0.3.34): one 30 s run 13.7–15.3 s alone, 16.4–17.0 s with 4 in parallel (Mac 6–7 s); AVB P/A −0.2533 (= Mac), AVA −0.3302 (Mac −0.3196; AVA's known rounding/BLAS sensitivity). At 40 cores a DE generation ≈ 50 s, 100 generations ≈ 1.5 h. Only 28 tests ran: the env predates matplotlib-base, so the 24 equivalence tests were skipped (fix: `conda install -n doo -c conda-forge matplotlib-base=3.8.0`). Commit stamp `c1665b1+dirty`; cause unknown (`git status` on Wulver).
 - Why it matters: compare AVA across machines only as ensembles; rerun Wulver rows on Wulver. Chris will rerun DE results locally to check consistency.
 - Commits / branches / files: this entry.
+
+## 2026-11-03 18:00 — The Wulver DE best point reverses AVB's wave (head leads) but its span is ~1/4 of the worm's
+- What was done: lead reran Chris's Wulver DE best point locally (Mac, simple-worm-scripts env), K = 3 starts (rest, rand 1–2), both commands; plotted D−V traces and kymograms (`results/best_check_2026-11-03/best_traces.png`, gitignored). Point: G_syne 0.0422, G_syni 0.1853, G_gap 0.0235, I_AVA 3.83, I_AVB 4.41, τ_w 1139, g_w 1.295.
+- Result (tested scope: local Mac, 3 starts, last 20 s of 30 s): J = 1.323 (default 2.50); all 6 runs pass (rhythm, no flags). AVB: P/A +0.22 / +0.23 / +0.48 (head → tail, the right direction, short of the 1.24–1.63 band), f 0.53–0.55 Hz, cycle CV 0.15–0.22 (irregular). AVA: P/A −0.68 / −1.59 / −0.56 (start-dependent; one start overshoots the band), f 0.52–0.53 Hz. The UI term never counts (P/A is never inside its band). G_syni sits at 0.185, near the box edge 0.20.
+- Why it matters: first evidence that the fictive optimization can flip AVB's direction without proprioception; the remaining gap is span, not sign.
+- Say it to a collaborator: The optimizer found settings where the forward command drives a head-to-tail wave, but the wave covers about a quarter of the worm's body phase span.
+- Decisions needed: compare to Wulver's reported best energy (machine consistency); whether to widen the G_syni bound; whether AVB's cycle irregularity needs a term.
+- Commits / branches / files: this entry only.
