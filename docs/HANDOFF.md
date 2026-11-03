@@ -186,3 +186,15 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: We have a short test job for the cluster and the optimizer is being built.
 - Decisions needed: none new. Caveat: `environment.yml` is a macOS-arm64 export and cannot be rebuilt on Wulver; the smoke test assumes Chris's existing Wulver env `simple-worm-scripts`.
 - Commits / branches / files: `testing` @ f8eddc0; `de-runner` in progress.
+
+## 2026-11-03 — The DE runner is built and checked: scores equal `score.objective`, resume works, ~113 s per full generation on 8 cores
+- What was done: `dev` built `run_de.py`, `scripts/wulver_de.sh`, `tests/test_de.py` on `de-runner` (6fd4c71; `src/` unchanged). Lead review found the saved population diverged from scipy's (scipy swaps the best member into slot 0 every generation; the runner did not), which broke gen files and resume but not the in-process DE; fixed in 350be7a with a test against `res.population`. Lead checked: the new test fails with the swap removed and passes with it; fast suite 50 passed, 2 skipped. No `reviewer` (no change to model, metrics or claims).
+- Result (tested scope: this Mac, 8 cores; dry runs with 3–6 s configs; one full-length generation):
+  - Runner J equals `score.objective(..., ensemble_k=3)` exactly at two points; mapping, dry run (108 rows), resume and never-overwrite checks pass.
+  - One generation (20 candidates × 2 commands × 3 starts = 120 runs of 30 s): 113 s wall, 7.4 s per run. Generation time comes in waves of 120 / cores; 40, 60 or 120 cores waste nothing.
+  - Generation 0 (default + 19 Latin-hypercube points in the ÷4…×4 box): the default passes all 6 runs (AVB −0.25 ×3; AVA −0.26, −0.17, −0.10). Of 120 runs 31 pass; 46 silent, 23 latched, 20 fail a flag (alternation 10, harmonic 5, unwrap 3, too few cycles 1, undefined 1); 17/20 candidates fail at least one command.
+- Lead defaults in the runner: rand1bin, mutation 0.5, recombination 0.7 (lab `DiffEvo.py`), polish off, maxiter 100, tol 0.01 (scipy), seed 0; resume reseeds (not bit-identical to an uninterrupted run).
+- Why it matters: the optimizer is ready for Wulver once the smoke test passes there.
+- Say it to a collaborator: The optimizer runs locally, scores candidates exactly as the scoring code does, and survives being stopped and restarted; one generation takes about two minutes on eight cores.
+- Decisions needed (Chris): merge `de-runner` into `testing`; stopping rule (tol 0.01 vs 0, generation count); cores per Wulver job; whether to narrow the drive ranges if early generations are mostly silent.
+- Commits / branches / files: `de-runner` @ 350be7a (worktree `.claude/worktrees/agent-afb8549e9f0e8f2c1`), not merged, not pushed. Dry-run outputs there under `results/de_runner_2026-11-03/` were made before the fix (gen files not scipy-consistent); disposable.
