@@ -208,3 +208,11 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The optimizer runs end to end on full-length simulations, and we have a small portable environment for the cluster.
 - Decisions needed (Chris): stopping rule (tol 0.01 vs 0, generation count); cores per Wulver job (40/60/120 divide a generation evenly).
 - Commits / branches / files: `testing` @ 772d37c (merge), 0333d27 (env), + this commit. Nothing pushed.
+
+## 2026-11-03 — Body mapping set for first tests: smooth 6 → 95 interpolation, ±1 scaling, positive D−V = dorsal bending; muscle activation model to be researched
+- What was done: checked `simple_worm/worm.py`: the input is a preferred curvature $\alpha(u,t)$ at the N = 95 body points (out-of-plane terms 0); the bending moment is $m = A(\kappa - \alpha)$ + damping, so the active torque is $A\alpha$. The old pipeline fed 95 × 400 files ($dt$ = 0.05 s), smooth along the body and scaled to ±1, directly as $\alpha$; the script that built them is not in `simple-worm-scripts-main/`.
+- Decisions made (Chris): (1) smooth interpolation 6 → 95; (2) scale to ±1 for initial testing, as before; (3) positive D−V = dorsal bending (dorsal muscle more depolarized than ventral); (4) muscle activation: look into C. elegans muscle models (Chris's first pass: calcium as first-order decay plus influx driven by electrical activity) before choosing a time filter. First HPC runs are fictive only; simple-worm comes after (open loop, on the best solutions).
+- Still to check: the rod's sign convention (which sign of $\alpha$ bends dorsally) before trusting any direction result.
+- Say it to a collaborator: The body model will take the six dorsal-minus-ventral signals, interpolated smoothly along the body and scaled to ±1, as the curvature the muscles try to impose; how muscle activation filters the voltage is still to be modelled.
+- Decisions needed (Chris): DE stopping rule (tol 0.01 vs 0); muscle activation model after the literature check.
+- Commits / branches / files: this entry on `testing`.
