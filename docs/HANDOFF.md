@@ -224,3 +224,8 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The cluster setup checks out and the first optimization run is going.
 - Decisions needed: none new.
 - Commits / branches / files: this entry on `testing`. Nothing pushed (Wulver copy via rsync).
+
+## 2026-11-03 — Wulver runs the core at ~2.3× the Mac's time per run; AVB matches the Mac exactly, AVA does not
+- Result (tested scope: Wulver smoke job 1482962, node n0006, `doo` env, openblas 0.3.34): one 30 s run 13.7–15.3 s alone, 16.4–17.0 s with 4 in parallel (Mac 6–7 s); AVB P/A −0.2533 (= Mac), AVA −0.3302 (Mac −0.3196; AVA's known rounding/BLAS sensitivity). At 40 cores a DE generation ≈ 50 s, 100 generations ≈ 1.5 h. Only 28 tests ran: the env predates matplotlib-base, so the 24 equivalence tests were skipped (fix: `conda install -n doo -c conda-forge matplotlib-base=3.8.0`). Commit stamp `c1665b1+dirty`; cause unknown (`git status` on Wulver).
+- Why it matters: compare AVA across machines only as ensembles; rerun Wulver rows on Wulver. Chris will rerun DE results locally to check consistency.
+- Commits / branches / files: this entry.
