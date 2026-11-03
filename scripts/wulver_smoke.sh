@@ -18,7 +18,7 @@ module purge > /dev/null 2>&1
 module load wulver
 module load Miniforge3
 set +u   # conda activate scripts use unset variables
-conda activate simple-worm-scripts
+conda activate doo
 set -u
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 cd "${SLURM_SUBMIT_DIR:-.}"

@@ -24,7 +24,7 @@ module purge
 module load Miniforge3            # or whatever provides conda on Wulver
 eval "$(conda shell.bash hook)"
 set +u   # conda activate scripts use unset variables
-conda activate simple-worm-scripts
+conda activate doo
 set -u
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 

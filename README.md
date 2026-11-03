@@ -25,7 +25,8 @@ Equations and units are in the `src/model.py` docstring (they match `docs/model/
 ## Run
 
 ```bash
-conda activate simple-worm-scripts            # Python 3.9; numpy, scipy, threadpoolctl, pytest
+conda env create -f environment-doo.yml       # once: env 'doo' (Python 3.9; numpy, scipy, threadpoolctl, pytest); used on Wulver
+conda activate doo                            # locally simple-worm-scripts works too (same versions)
 python -m pytest -q                           # fast tests (~15 s); DOO_SLOW=1 adds 30 s reference runs
 ```
 
