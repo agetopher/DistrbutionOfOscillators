@@ -20,6 +20,8 @@ Proprioception (gains g_B, g_A in pA/mV; tau_b in ms; D, V = mean dorsal, ventra
     tau_b dkappa_s/dt = (D_s - V_s) - kappa_s
     DB(s) += g_B kappa_{s-1}, VB(s) -= g_B kappa_{s-1}  (s > 0);   DA(s) += g_A kappa_{s+1}, VA(s) -= g_A kappa_{s+1}  (s < 5)
     With ``gating`` the B terms act only under AVB and the A terms only under AVA.
+Ablation (``Params.ablate``, class names and/or cell indices; default none): an ablated cell is clamped (dV/dt = dw/dt = 0, so it keeps its
+initial state) and removed from chemical and gap coupling (it drives no one).  With the default empty tuple nothing changes.
 """
 
 from dataclasses import asdict, dataclass, fields
@@ -107,6 +109,20 @@ def parse_placement(p):
     return tuple(p)
 
 
+def parse_ablate(a):
+    """'AS+DA+17' / iterable of class names and cell indices / '' or 'none' -> tuple (names as str, indices as int)."""
+    items = [t for t in a.split("+") if t and t != "none"] if isinstance(a, str) else list(a)
+    return tuple(int(t) if not isinstance(t, str) or t.lstrip("-").isdigit() else t for t in items)
+
+
+def ablated_cells(ablate):
+    """Sorted array of the cell indices named by ``ablate`` (class names expand to every cell of the class)."""
+    cells = set()
+    for t in ablate:
+        cells |= {int(t)} if isinstance(t, int) else set(np.flatnonzero(CLASSES == {v: k for k, v in CLASS_NAMES.items()}[t]).tolist())
+    return np.array(sorted(cells), dtype=int)
+
+
 def parse_ic(ic, ic_seed=0):
     """Canonical (name, seed): 'rest' (seed ignored) | 'rand' | 'perturb' with a seed; 'randK' means ('rand', K)."""
     if ic == "rest":
@@ -145,15 +161,18 @@ class Params:
     gating: bool = False
     placement: Tuple[str, ...] = ALL_CLASSES  # neuron classes that keep the recovery variable w
     gap_weights: Tuple[Tuple[str, float], ...] = ()  # sparse per-pair weights, keys 'a-b' or 's:a-b' (see INTER_PAIRS)
+    ablate: Tuple[object, ...] = ()  # cells removed from the network: class names (AS..VA) and/or cell indices; default none
 
     def __post_init__(self):
         object.__setattr__(self, "gap_weights", parse_gap_weights(self.gap_weights))
         object.__setattr__(self, "placement", parse_placement(self.placement))
+        object.__setattr__(self, "ablate", parse_ablate(self.ablate))
 
     def to_dict(self):
         d = asdict(self)
         d["placement"] = "+".join(self.placement)
         d["gap_weights"] = ";".join(f"{k}={v!r}" for k, v in self.gap_weights)
+        d["ablate"] = "+".join(str(t) for t in self.ablate)
         return d
 
     def problems(self):
@@ -183,6 +202,9 @@ class Params:
         bad = [c for c in self.placement if c not in ALL_CLASSES]
         if bad:
             out.append(f"unknown placement classes {bad}")
+        bad = [t for t in self.ablate if (t not in ALL_CLASSES if isinstance(t, str) else not 0 <= t < N)]
+        if bad:
+            out.append(f"unknown ablate entries {bad} (class names {ALL_CLASSES} or cell indices 0..{N - 1})")
         return out
 
 
@@ -207,7 +229,7 @@ def params_from_dict(d):
             hint = " (renamed to g_w)" if key in ("beta", "p_beta") else ""
             raise ValueError(f"unknown parameter {key!r}{hint}")
         default = getattr(base, name)
-        if isinstance(v, str) and name not in ("placement", "gap_weights", "drive_gradient_mode"):
+        if isinstance(v, str) and name not in ("placement", "gap_weights", "drive_gradient_mode", "ablate"):
             v = parse_bool(v) if isinstance(default, bool) else float(v)
         kw[name] = v
     return Params(**kw)
@@ -292,6 +314,14 @@ class System:
         self.Ee, self.Ei = E_EXC, p.E_inh
         self.Ge, self.Gi, self.Gg = (sp.csr_matrix(p.G_syne * E_CONN), sp.csr_matrix(p.G_syni * I_CONN),
                                      sp.csr_matrix(gap_conductance(p)))
+        self.ablated = ablated_cells(p.ablate) if not p.problems() else np.array([], dtype=int)
+        self.alive = np.ones(N)
+        if self.ablated.size:  # clamp the cell and cut it out of chemical and gap coupling (rows and columns)
+            self.alive[self.ablated] = 0.0
+            D = sp.diags(self.alive)
+            self.Ge, self.Gi, self.Gg = (D @ G @ D for G in (self.Ge, self.Gi, self.Gg))
+            self.Ge, self.Gi, self.Gg = (sp.csr_matrix(G) for G in (self.Ge, self.Gi, self.Gg))
+            self.has_w = self.has_w & (self.alive > 0)
         self.Gg_row = np.asarray(self.Gg.sum(axis=1)).ravel()
         self._GEI = sp.vstack([self.Ge, self.Gi]).tocsr()
         leak = G_MEM * M1
@@ -323,6 +353,8 @@ class System:
         out = np.empty(self.n)
         out[:N] = (f - self._active_f * w - I_syn - I_gap + cur) / C
         out[N:2 * N] = (self.p.g_w * np.maximum(V - T, 0.0) - w) * self._dw_scale
+        if self.ablated.size:
+            out[self.ablated] = 0.0
         if self.n_k:
             out[2 * N:] = (self.R @ V - x[2 * N:]) / self.p.tau_b
         return out
@@ -373,7 +405,10 @@ class System:
         data = self._static.copy()
         data[self._pos_vv] = a
         data[self._pos_dwdv] = np.where(V[self._dwdv_cells] > T, self.p.g_w / self.p.tau_w, 0.0)
-        return sp.csc_matrix((data, self._indices, self._indptr), shape=(self.n, self.n))
+        J = sp.csc_matrix((data, self._indices, self._indptr), shape=(self.n, self.n))
+        if self.ablated.size:  # clamped cells: zero their dV/dt rows
+            J = (sp.diags(np.concatenate([self.alive, np.ones(self.n - N)])) @ J).tocsc()
+        return J
 
     def initial_state(self, ic="rest", ic_seed=0, perturb_mv=1e-6):
         """'rest' = V = L exactly, w = 0; 'rand' = V uniform in [L, H] (default_rng(seed)); 'perturb' = rest + uniform(+-perturb_mv)."""
