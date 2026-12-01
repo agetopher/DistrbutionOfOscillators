@@ -11,9 +11,9 @@ Tests (each writes <test>.csv, <test>.png; trajectories in <test>_traj.npz):
   pacemaker  placement minus one class (that class loses its recovery variable), both commands, rest start
   drive      I_AVA and I_AVB each x 9 log-spaced factors 0.25..4 (its own command only), rest start
   viscosity  body only: K = 1.5 .. 10 (water .. agar), both commands, one network run per command
-Each of ablation / pacemaker / drive / viscosity also has an 'intact' (factor 1, K = 10) reference row.  Body speed is directed (L/s, + = commanded direction).
+Each of ablation / pacemaker also has an 'intact' reference row; drive's is the x1 point, viscosity's is K = 10.  Body speed is directed (L/s, + = commanded direction).
 --body held,zero (or none) picks the end treatments.  Output files are never overwritten (the folder may exist: run tests one at a time).
-Stage 1 runs the network simulations in a process pool, stage 2 the body runs (about 50 s each); --workers <= 6.
+Stage 1 runs the network simulations in a process pool, stage 2 the body runs (about 50 s each); --workers default 6 (the body runs are ~50 s each).
 """
 
 import os
@@ -73,7 +73,7 @@ def build_jobs(test, params, config):
             if test == "ablation":
                 jobs += [job("intact", params, c)] + [job(f"-{k}", R(params, ablate=(k,)), c) for k in CLASSES]
             elif test == "pacemaker":
-                jobs += [job("intact", params, c)] + [job(f"-{k}", R(params, placement=tuple(x for x in CLASSES if x != k)), c) for k in CLASSES]
+                jobs += [job("intact", params, c)] + [job(f"-{k}", R(params, placement=tuple(x for x in params.placement if x != k)), c) for k in params.placement]
             elif test == "drive":
                 name = f"I_{c}"
                 jobs += [job(f"x{f:.3g}", R(params, **{name: getattr(params, name) * f}), c) for f in DRIVE_FACTORS]
@@ -117,7 +117,7 @@ def analyze(params, config, tests, ends_list, workers, out, pool_factory=Process
             for k, (j, (rec, Jc, reason, dv)) in enumerate(zip(jobs, nets)):
                 for K in j["Ks"]:
                     row = {"test": test, "label": j["label"], "command": j["command"], "ic": rec["ic"], "ic_seed": rec["ic_seed"],
-                           "K": K if j["body"] else np.nan, "p_ablate": j["params"].to_dict()["ablate"], **{c: rec.get(c) for c in SHOW}, "status": rec["status"], "error": rec["error"],
+                           "K": K if j["body"] else np.nan, "p_ablate": j["params"].to_dict()["ablate"], **{c: rec.get(c) for c in SHOW}, "drive_clipped": rec["drive_clipped"], "status": rec["status"], "error": rec["error"],
                            **{c: rec[c] for c in score.METRIC_COLUMNS}, "J_c": Jc, "failure": reason, "wall_time_s": rec["wall_time_s"]}
                     msgs = []
                     for e in ends_list:
@@ -196,8 +196,10 @@ def main(argv=None):
     ends_list = [e for e in a.body.split(",") if e and e != "none"]
     if bad := [t for t in tests if t not in TESTS] + [e for e in ends_list if e not in body.ENDS]:
         sys.exit(f"error: unknown test/body option(s) {bad}; tests {TESTS}, body {body.ENDS}")
-    if not 1 <= a.workers <= 6:
-        sys.exit("error: --workers must be 1..6")
+    if len(set(tests)) != len(tests):
+        sys.exit(f"error: duplicate names in --tests {tests}")
+    if a.workers < 1:
+        sys.exit("error: --workers must be >= 1")
     if a.point:
         params, J_de, config, desc = load_point(a.point)
     else:
@@ -208,7 +210,7 @@ def main(argv=None):
     if a.duration_ms or a.analysis_ms:
         config = dataclasses.replace(config, duration_ms=a.duration_ms or config.duration_ms, analysis_ms=a.analysis_ms or config.analysis_ms)
     out = Path(a.out)
-    names = [f"{t}.{x}" for t in tests for x in ("csv", "png")] + [f"run_{'_'.join(tests)}.json"]
+    names = [f"{t}{x}" for t in tests for x in (".csv", ".png", "_traj.npz")] + [f"run_{'_'.join(tests)}.json"]
     if clash := [n for n in names if (out / n).exists()]:
         sys.exit(f"error: refusing to overwrite {clash} in {out}")
     out.mkdir(parents=True, exist_ok=True)
@@ -225,7 +227,7 @@ def main(argv=None):
     results = analyze(params, config, tests, ends_list, a.workers, out)
     if "baseline" in results:
         b = results["baseline"]
-        info["J_baseline"] = float(sum(np.mean([r["J_c"] for r in b if r["command"] == c]) for c in model.COMMANDS))
+        info["J_baseline"] = float(sum(score.aggregate([r["J_c"] for r in b if r["command"] == c], config.ensemble_aggregate) for c in model.COMMANDS))
     info["wall_time_s"] = time.perf_counter() - t0
     (out / f"run_{'_'.join(tests)}.json").write_text(json.dumps(info, indent=1, sort_keys=True, default=str))
     print(f"done in {info['wall_time_s']:.0f} s -> {out}")

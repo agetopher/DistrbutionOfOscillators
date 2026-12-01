@@ -38,5 +38,11 @@ def test_dry_run_and_no_overwrite(tmp_path):
     assert len(rows) == 16 and {r["label"] for r in rows} >= {"intact", "-AS", "-VA"} and (out / "ablation.png").stat().st_size > 0
     assert len(list(csv.DictReader(open(out / "baseline.csv")))) == 6
     assert json.loads((out / "run_baseline_ablation.json").read_text())["config"]["duration_ms"] == 6000
+    assert "drive_clipped" in rows[0] and rows[0]["p_ablate"] == ""
     with pytest.raises(SystemExit):
         an.main(argv)
+    (out / "drive_traj.npz").write_bytes(b"")  # an existing trajectory file blocks a test too
+    with pytest.raises(SystemExit):
+        an.main(argv[:3] + ["drive"] + argv[4:])
+    with pytest.raises(SystemExit):  # duplicate test names
+        an.main(argv[:3] + ["baseline,baseline", "--body", "none", "--out", str(tmp_path / "o2")])
