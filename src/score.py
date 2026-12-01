@@ -48,7 +48,7 @@ FLOAT_METRICS = (
 )
 FLAG_METRICS = ("unwrap_flag", "harmonic_flag", "too_few_cycles", "alternation_flag")
 METRIC_COLUMNS = FLOAT_METRICS + ("classification",) + FLAG_METRICS
-PARAM_COLUMNS = tuple(f"p_{f.name}" for f in fields(Params))
+PARAM_COLUMNS = tuple(f"p_{f.name}" for f in fields(Params) if f.name != "ablate")  # ablate stays out: DE/campaign CSV schema is fixed
 ENV_COLUMNS = ("numpy_version", "scipy_version", "blas", "platform", "cpu")
 IDENTITY_COLUMNS = ("command", "ic", "ic_seed", "metric_hash", "objective_hash", "git_commit", "blas_threads",
                     "wall_time_s", "status", "error", "nfev", "drive_clipped") + ENV_COLUMNS
@@ -96,7 +96,7 @@ def _empty_row(params, command, ic, ic_seed, config, embed_config):
     rec.update(command=command, ic=ic, ic_seed=int(ic_seed), metric_hash=config.metric_hash(),
                objective_hash=config.objective_hash(), git_commit=git_commit(), blas_threads=0, wall_time_s=np.nan,
                status="ok", error="", nfev=-1, drive_clipped=False, **environment())
-    rec.update({f"p_{k}": v for k, v in params.to_dict().items()})
+    rec.update({f"p_{k}": v for k, v in params.to_dict().items() if f"p_{k}" in PARAM_COLUMNS})
     if embed_config:
         rec["config_json"] = config.to_json()
     return rec

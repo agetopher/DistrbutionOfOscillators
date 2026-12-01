@@ -42,7 +42,7 @@ TESTS = ("baseline", "ablation", "pacemaker", "drive", "viscosity")
 CLASSES = model.ALL_CLASSES
 DRIVE_FACTORS = 0.25 * 16.0 ** (np.arange(9) / 8.0)  # 0.25 .. 4, log-spaced, 1.0 in the middle
 VISC_K = (1.5, 2.0, 3.0, 4.0, 5.0, 6.5, 8.0, 10.0)
-SHOW = ("p_ablate", "p_placement", "p_I_AVA", "p_I_AVB")
+SHOW = ("p_placement", "p_I_AVA", "p_I_AVB")
 
 
 # ----------------------------------------------------------------------------- inputs
@@ -117,7 +117,7 @@ def analyze(params, config, tests, ends_list, workers, out, pool_factory=Process
             for k, (j, (rec, Jc, reason, dv)) in enumerate(zip(jobs, nets)):
                 for K in j["Ks"]:
                     row = {"test": test, "label": j["label"], "command": j["command"], "ic": rec["ic"], "ic_seed": rec["ic_seed"],
-                           "K": K if j["body"] else np.nan, **{c: rec.get(c) for c in SHOW}, "status": rec["status"], "error": rec["error"],
+                           "K": K if j["body"] else np.nan, "p_ablate": j["params"].to_dict()["ablate"], **{c: rec.get(c) for c in SHOW}, "status": rec["status"], "error": rec["error"],
                            **{c: rec[c] for c in score.METRIC_COLUMNS}, "J_c": Jc, "failure": reason, "wall_time_s": rec["wall_time_s"]}
                     msgs = []
                     for e in ends_list:
