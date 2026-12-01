@@ -20,8 +20,8 @@ Proprioception (gains g_B, g_A in pA/mV; tau_b in ms; D, V = mean dorsal, ventra
     tau_b dkappa_s/dt = (D_s - V_s) - kappa_s
     DB(s) += g_B kappa_{s-1}, VB(s) -= g_B kappa_{s-1}  (s > 0);   DA(s) += g_A kappa_{s+1}, VA(s) -= g_A kappa_{s+1}  (s < 5)
     With ``gating`` the B terms act only under AVB and the A terms only under AVA.
-Ablation (``Params.ablate``, class names and/or cell indices; default none): an ablated cell is clamped (dV/dt = dw/dt = 0, so it keeps its
-initial state) and removed from chemical and gap coupling (it drives no one).  With the default empty tuple nothing changes.
+Ablation (``Params.ablate``, class names and/or cell indices; default none): an ablated cell is clamped (dV/dt = dw/dt = 0) at rest (V = L, w = 0,
+whatever the IC) and removed from chemical and gap coupling (it drives no one).  With the default empty tuple nothing changes.
 """
 
 from dataclasses import asdict, dataclass, fields
@@ -419,4 +419,6 @@ class System:
             x[:N] = rng.uniform(L, H, N)
         elif name == "perturb":
             x[:N] += perturb_mv * rng.uniform(-1.0, 1.0, N)
+        if self.ablated.size:  # ablated cells sit at exact rest whatever the IC
+            x[self.ablated], x[N + self.ablated] = L, 0.0
         return x

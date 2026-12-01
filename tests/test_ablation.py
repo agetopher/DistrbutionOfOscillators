@@ -12,7 +12,8 @@ def test_ablation_clamps_and_cuts_coupling():
     s = model.System(p, "AVB")
     x = s.initial_state("rand", 3)
     f = s.rhs(0.0, x)
-    assert np.all(f[cells] == 0) and np.all(f[model.N + cells] == 0)  # stays at its initial state
+    assert np.all(x[cells] == model.L) and np.all(x[model.N + cells] == 0)  # starts at rest even from a rand IC
+    assert np.all(f[cells] == 0) and np.all(f[model.N + cells] == 0)  # and stays there
     x2 = x.copy()
     x2[cells] = -35.0  # moving an ablated cell changes nobody else's derivative
     assert np.array_equal(np.delete(s.rhs(0.0, x2), cells), np.delete(f, cells))
