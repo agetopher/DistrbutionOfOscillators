@@ -1,0 +1,42 @@
+"""analyze_solution.py dry run (short runs, no body) and job construction (fast)."""
+
+import csv
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import analyze_solution as an  # noqa: E402
+import model  # noqa: E402
+from metrics import ScoreConfig  # noqa: E402
+
+
+def test_jobs():
+    p, cfg = model.Params(), ScoreConfig(ensemble_k=3)
+    assert len(an.build_jobs("baseline", p, cfg)) == 6
+    ab = an.build_jobs("ablation", p, cfg)
+    assert len(ab) == 16 and {j["params"].ablate for j in ab} == {(), *((k,) for k in model.ALL_CLASSES)}
+    pm = [j for j in an.build_jobs("pacemaker", p, cfg) if j["label"] == "-DB"]
+    assert all("DB" not in j["params"].placement and len(j["params"].placement) == 6 for j in pm)
+    dr = an.build_jobs("drive", p, cfg)
+    assert len(dr) == 18 and abs(an.DRIVE_FACTORS[4] - 1) < 1e-12 and abs(an.DRIVE_FACTORS[-1] - 4) < 1e-12
+    assert all((j["params"].I_AVA == p.I_AVA) for j in dr if j["command"] == "AVB")  # only its own command is scaled
+    assert [j["Ks"] for j in an.build_jobs("viscosity", p, cfg)] == [an.VISC_K] * 2
+
+
+def test_dry_run_and_no_overwrite(tmp_path):
+    pj = tmp_path / "p.json"
+    pj.write_text(json.dumps({"G_syne": 0.07}))
+    out = tmp_path / "out"
+    argv = ["--params", str(pj), "--tests", "baseline,ablation", "--body", "none", "--out", str(out), "--workers", "2",
+            "--duration-ms", "6000", "--analysis-ms", "4000"]
+    an.main(argv)
+    rows = list(csv.DictReader(open(out / "ablation.csv")))
+    assert len(rows) == 16 and {r["label"] for r in rows} >= {"intact", "-AS", "-VA"} and (out / "ablation.png").stat().st_size > 0
+    assert len(list(csv.DictReader(open(out / "baseline.csv")))) == 6
+    assert json.loads((out / "run_baseline_ablation.json").read_text())["config"]["duration_ms"] == 6000
+    with pytest.raises(SystemExit):
+        an.main(argv)
