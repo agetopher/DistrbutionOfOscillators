@@ -1,0 +1,39 @@
+{
+ "alternation_fraction": 0.5,
+ "alternation_threshold": 0.25,
+ "analysis_ms": 20000.0,
+ "detrend": "linear",
+ "duration_ms": 30000.0,
+ "ensemble_aggregate": "mean",
+ "ensemble_k": 3,
+ "f_min_hz": 0.05,
+ "freq_band": [
+  0.25,
+  0.6
+ ],
+ "harmonic_tolerance": 0.15,
+ "min_cycles": 2.0,
+ "pa_bands": {
+  "AVA": [
+   -1.43,
+   -0.71
+  ],
+  "AVB": [
+   1.24,
+   1.63
+  ]
+ },
+ "penalty": 1000.0,
+ "rhythm_pp_mv": 15.0,
+ "ui_cap": 0.4,
+ "ui_gate": "in_band",
+ "ui_pa_floor": 0.2,
+ "unwrap_limit": 0.4,
+ "weights": [
+  1.0,
+  1.0,
+  1.0,
+  1.0,
+  1.0
+ ]
+}

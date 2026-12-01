@@ -1,39 +1,41 @@
-# State (2026-10-05)
+# State (2026-11-30)
 
 ## Current object
-Whole-animal paper: one bistable circuit, pacemaker placement × proprioception × command, scored for rhythm, wave and direction. Now: make the campaign scorer trustworthy, then optimize first and map around the solutions found (order changed 10/5; supersedes "Q1/Q2 sweeps first" in the vault HPC note).
+Find circuit parameters that give a worm-like fictive rhythm and wave, then test what they do in the body (simple-worm) and how robust they are. Fictive DE on Wulver, body test and analysis pipeline locally. Locomotion-only DE deferred.
 
 ## In flight
-- Branch `hpc` at `990aaf1` (worktree `../DistrbutionOfOscillators-hpc`), **not merged**, nothing pushed. Three scorer rounds: configurable `ScoreConfig` (metric/objective hashes), one row of scalars per run, exact `rerun`, drift guard, majority alternation flag, D−V frequency rule, `drive_gradient_mode`, pilot sweep. 191 tests pass; legacy reference exact (AVA −0.2124060963, AVB −0.2557360254). Round three reviewed: code fixes hold.
-- `testing`: today's docs committed at close. Root `CLAUDE.md` still untracked (where it should live is open).
-- DoO meeting **postponed one week** (from Tue 10/6). Chris sends collaborators a short written note on 10/6: three solid findings + decisions A–C. Base: `docs/meetings/2026-10-06_prep.md`.
+- **Wulver, submitted 11/30 night by Chris (job ids not recorded):** even-weight fictive DE, weights (1,1,1,1,1), `configs/score_even_weights.json`, 500 generations each, seed 0.
+  - ×4 box, pop 20: `results/de_even_x4_2026-11-30` (~7 h).
+  - ×10 box, pop 40: `results/de_even_x10_2026-11-30` (~13–14 h; may need a resume, `docs/wulver_commands.md` §4).
+  - Wulver keeps its current code until both finish; do not copy `testing` there meanwhile.
+- `testing` = 8cff2d5 (`analysis-pipeline` fast-forwarded in, Chris OK) + today's close commit. Not pushed.
+- Branch worktrees still present: `analysis-pipeline` (merged, removable), `hpc`, `core-rewrite`, `meeting-followups`, `de-runner`.
 
 ## Last results (each with tested scope)
-- Noise floor (canonical, 7 starts, exact + fast): AVB stable (±0.001); AVA stable in the AS+DA+DB+VD+VB placement (+0.37 ± 0.009) but fragile with $w$ everywhere (−0.18 ± 0.09). Fast ≈ exact except all-$w$ AVA.
-- Pilot (all-$w$ canonical, one parameter at a time, 3 ICs): τ_w 200 → 1500 ms slows the rhythm 1.4 → 0.25–0.31 Hz, all runs valid (locking not yet checked). Most knobs barely move AVB's span.
-- **Withdrawn:** drive-gradient "worm-length waves". Lead re-simulated: AVA g=+0.1 tail segments at ~1.0 Hz vs head 0.82 Hz, i.e. beating, not a wave. Genuine: AVB g=−0.05 head→tail ≈ +0.22 cycles over segments 0–3; mean-preserving positive tilt lengthens AVB's tail lead to ≈ −0.45.
-- Worm frequencies (lit): agar crawling 0.30 Hz (Fang-Yen 2010); forward bimodal 0.47 / 0.17 Hz (Deng 2021); backward 0.20 Hz, range 0.08–0.44 (Haspel 2010).
+- Earlier DE bests (default weights 1,1,0.5,0.5,5): ×4 gen 300 J 1.042 (final), ×4 gen 100 J 1.324, ×10 gen 200 J 1.770 (final, bursts ~every 9.5 s, does not crawl). A lower fictive J did not give a better crawler (×4 final 3× slower than gen 100).
+- Even-weight rescore of all earlier candidates: overall rank kept (Spearman 0.98 / 0.985), leaders change, none crawls better.
+- Viscosity (body only, K 10 agar → 1.5 water): speed falls steadily, 15–30× slower in water; ranking of presented points mostly holds.
+- Analysis pipeline on ×4 gen 100 (rest start, ends held, rhythm guard on): forward crawl breaks under every class ablation and every AVB drive step other than ×1; −DB pacemaker crawls faster (0.115 vs 0.076 L/s). One point only. Output `results/analysis_pipeline_2026-11-30/gen100_x4_guarded/`.
+- Deck `docs/meetings/2026-11-10_hpc_update.pptx` (17 slides) and detail page (artifact 1kcAaT1LmhUCyjnEjraJiW; lacks kymograms, equations, weights check).
 
 ## Next (ordered)
-1. **Morning with Chris:** go through the collaborator update note in depth; turn open items into questions answerable by email (A scope, B wavelength, C HPC/Wulver; DA⊢⊣AS+1 removal; campaign code on `main`?).
-2. Chris decides the per-segment locking criterion; `dev` round four on `hpc` adds it (+ re-annotate pilot rows), reviewer, then merge with Chris's OK.
-3. Chris sets the score's fine print from the pilot (list below); then DE on Wulver.
-4. Maps around each solution (= identifiability, Q6). Chris: phase reduction / PRC theory.
+1. Chris rsyncs both even-weight runs (`docs/wulver_commands.md` §5); check `run.json` weights.
+2. Convergence; body test the new bests (ends held B and zero C).
+3. `analyze_solution.py --point <run>/gen_XXXX.npz:0` on each new best (all five tests).
+4. Then discuss locomotion-only DE (needs FEniCS on Wulver: check `module avail apptainer`/`singularity`; Chris picks locomotion score terms; B and C as parallel runs).
 
 ## Decisions waiting for Chris
-1. **Locking:** each segment's own frequency within a tolerance of the body frequency, and enough of its swing at that frequency; windowed-P/A stationarity as a metric?
-2. Detrend method (linear detrend → effective floor ≈ 0.106 Hz) vs none or a longer window.
-3. Alternation threshold 0.25 (many runs sit at 0.20–0.27).
-4. Drive-gradient mode: raw vs mean-preserving.
-5. UI: count everywhere with out-of-band maximum, or drop from J (1 − R² overlaps).
-6. Cycle-irregularity (cycle CV) term or threshold.
-7. Ensemble K and mean vs worst.
-8. Lower frequency band for AVA (backward ≈ 0.2 Hz).
-9. Meeting decisions A–C (now by email / next week).
+1. ×10 final frequency: score says 0.21 Hz, bursts every ~9.5 s (harmonic?).
+2. Viscosity: vary only the drag ratio K, or also absolute drag?
+3. Rod time unit (assumed 1 s; Ranner 2020).
+4. Haspel Fig. 7 muscle order; fixed curvature vs fixed shape; muscle activation model.
+5. Can a head-first wave back up (even-weight ×4 leader, gen 116 point)?
+6. Locomotion score terms; ends held vs zero (collaborator wanted head at zero).
+7. Older untracked files (root `CLAUDE.md`, Oct meeting notes, `docs/model/`, two archive scripts): commit or leave.
 
 ## Caveats to remember
-- Valid ≠ coherent until the locking check exists; R² cannot see unlocked segments (fit to cumulative steps).
-- AVA in the all-$w$ model is IC-, window- and rounding-sensitive; treat single AVA numbers as one draw.
-- Round-two pilot rows carry the old metric hash: re-scoring works, `rerun` refuses.
-- Chris prefers slow, plain-language walkthroughs with one figure; explain before asking for decisions.
-- Wulver access unconfirmed.
+- Fictive J is not crawling quality; always body-test.
+- Body speed on non-rhythmic runs is an artefact; the guard skips them (`body_skipped`).
+- AVA is IC-, window- and rounding-sensitive; treat single AVA numbers as one draw.
+- Weights (1,1,0.5,0.5,5) had no recorded rationale; new runs use even weights.
+- Chris prefers slow, plain-language walkthroughs with one figure.

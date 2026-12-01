@@ -3,7 +3,7 @@
     python run_de.py --out results/de_2026-11-04 --workers 32 [--pop 20 --maxiter 100 --tol 0.01 --seed 0 --config cfg.json]
     python run_de.py --out results/de_2026-11-04 --resume [--maxiter 50]      # continue from the latest generation
 
-Free parameters (log-space DE vector, box default/4 .. default*4; g_w lower bound 1.0): G_syne, G_syni, G_gap (written into BOTH
+Free parameters (log-space DE vector, box default/B .. default*B with B = --box, default 4; g_w lower bound 1.0): G_syne, G_syni, G_gap (written into BOTH
 G_gap_intra and G_gap_inter), I_AVA, I_AVB, tau_w, g_w.  All others stay at ``model.Params`` defaults.  Population = explicit ``init``:
 row 0 the default point, the rest a seeded Latin hypercube.  ``vectorized=True``: each generation's S x 2 commands x K simulations
 fan out over a process pool (``--workers``, default $SLURM_CPUS_PER_TASK else cpu_count); the main process writes results as they finish.
@@ -60,16 +60,16 @@ def default_x():
     return np.log([d[n] for n in NAMES])
 
 
-def log_bounds():
-    """(lo, hi) in log space: default/4 .. default*4, g_w lower bound 1.0."""
+def log_bounds(box=4.0):
+    """(lo, hi) in log space: default/box .. default*box, g_w lower bound 1.0."""
     c = default_x()
-    lo, hi = c - np.log(4.0), c + np.log(4.0)
+    lo, hi = c - np.log(box), c + np.log(box)
     lo[NAMES.index("g_w")] = np.log(G_W_FLOOR)
     return lo, hi
 
 
-def initial_population(n, seed):
-    lo, hi = log_bounds()
+def initial_population(n, seed, box=4.0):
+    lo, hi = log_bounds(box)
     return np.vstack([default_x(), qmc.scale(qmc.LatinHypercube(d=len(NAMES), seed=seed).random(n - 1), lo, hi)])
 
 
@@ -153,6 +153,7 @@ def build_parser():
     ap.add_argument("--out", required=True)
     ap.add_argument("--resume", action="store_true", help="continue the run in --out")
     ap.add_argument("--config", help="ScoreConfig JSON (default ScoreConfig(ensemble_k=3))")
+    ap.add_argument("--box", type=float, default=4.0, help="box half-width factor: default/box .. default*box (> 1)")
     ap.add_argument("--pop", type=int, default=20, help="population size (>= 5)")
     ap.add_argument("--maxiter", type=int, default=100, help="generations after the initial population")
     ap.add_argument("--tol", type=float, default=0.01, help="scipy's convergence tolerance (scipy default 0.01)")
@@ -167,7 +168,6 @@ def build_parser():
 def main(argv=None):
     a = build_parser().parse_args(argv)
     out = Path(a.out)
-    lo, hi = log_bounds()
     if a.resume:
         if not (out / "run.json").is_file():
             sys.exit(f"error: {out}/run.json not found; nothing to resume")
@@ -176,20 +176,24 @@ def main(argv=None):
         if not files:
             sys.exit(f"error: no gen_*.npz in {out}; nothing to resume")
         config, pop_n, base_seed = config_from_dict(prev["config"]), prev["args"]["pop"], prev["args"]["seed"]
+        box = float(prev["args"].get("box", 4.0))  # runs before --box existed used 4
         z = np.load(files[-1])
         gen, init, saved = int(z["generation"]), z["population"], (z["population"], z["energies"])
         info, start, seed = f"run_resume_{len(list(out.glob('run_resume_*.json'))) + 1}.json", gen + 1, base_seed + gen
     else:
         if out.exists():
             sys.exit(f"error: {out} already exists; refusing to overwrite (use --resume to continue it)")
+        if not a.box > 1:
+            sys.exit("error: --box must be > 1")
         if a.pop < 5:
             sys.exit("error: --pop must be >= 5 for rand1bin")
         config = config_from_dict(json.loads(Path(a.config).read_text())) if a.config else ScoreConfig(ensemble_k=3)
-        pop_n, seed, start, saved, info = a.pop, a.seed, 0, None, "run.json"
-        init = initial_population(pop_n, seed)
+        pop_n, seed, start, saved, info, box = a.pop, a.seed, 0, None, "run.json", a.box
+        init = initial_population(pop_n, seed, box)
         out.mkdir(parents=True)
+    lo, hi = log_bounds(box)
     (out / info).write_text(json.dumps({
-        "args": {**vars(a), "pop": pop_n, "seed": a.seed if not a.resume else base_seed}, "first_generation_label": start,
+        "args": {**vars(a), "pop": pop_n, "box": box, "seed": a.seed if not a.resume else base_seed}, "first_generation_label": start,
         "names": NAMES, "log_lo": lo.tolist(), "log_hi": hi.tolist(), "lo": np.exp(lo).tolist(), "hi": np.exp(hi).tolist(),
         "config": config.to_dict(), "config_hash": config.hash(), "metric_hash": config.metric_hash(), "objective_hash": config.objective_hash(),
         "git_commit": score.git_commit(), "scipy": scipy.__version__, "numpy": np.__version__}, indent=1, sort_keys=True))
