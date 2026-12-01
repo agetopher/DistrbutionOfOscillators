@@ -46,3 +46,29 @@ def test_dry_run_and_no_overwrite(tmp_path):
         an.main(argv[:3] + ["drive"] + argv[4:])
     with pytest.raises(SystemExit):  # duplicate test names
         an.main(argv[:3] + ["baseline,baseline", "--body", "none", "--out", str(tmp_path / "o2")])
+
+
+class _Serial:
+    def __init__(self, max_workers=None):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def map(self, f, it):
+        return map(f, it)
+
+
+def test_silent_run_skips_body(tmp_path, monkeypatch):
+    import dataclasses
+    import math
+
+    monkeypatch.setattr(an.body, "body_test", lambda *a, **k: pytest.fail("body must not run for a silent network"))
+    cfg = dataclasses.replace(ScoreConfig(ensemble_k=1), duration_ms=6000.0, analysis_ms=4000.0)
+    p = model.Params(I_AVA=0.0, I_AVB=0.0)
+    res = an.analyze(p, cfg, ["drive"], ["held", "zero"], 1, tmp_path, pool_factory=_Serial)["drive"]
+    assert res and all(r["body_skipped"] == "silent" for r in res)
+    assert all(math.isnan(r[k]) for r in res for k in ("speed_held", "speed_zero", "straight_held", "straight_zero"))

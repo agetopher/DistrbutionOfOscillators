@@ -11,7 +11,7 @@ Tests (each writes <test>.csv, <test>.png; trajectories in <test>_traj.npz):
   pacemaker  placement minus one class (that class loses its recovery variable), both commands, rest start
   drive      I_AVA and I_AVB each x 9 log-spaced factors 0.25..4 (its own command only), rest start
   viscosity  body only: K = 1.5 .. 10 (water .. agar), both commands, one network run per command
-Each of ablation / pacemaker also has an 'intact' reference row; drive's is the x1 point, viscosity's is K = 10.  Body speed is directed (L/s, + = commanded direction).
+Each of ablation / pacemaker also has an 'intact' reference row; drive's is the x1 point, viscosity's is K = 10.  The body runs only for a valid rhythm (no failure reason); otherwise its columns are NaN and body_skipped gives the reason. Body speed is directed (L/s, + = commanded direction).
 --body held,zero (or none) picks the end treatments.  Output files are never overwritten (the folder may exist: run tests one at a time).
 Stage 1 runs the network simulations in a process pool, stage 2 the body runs (about 50 s each); --workers default 6 (the body runs are ~50 s each).
 """
@@ -89,7 +89,7 @@ def run_network(args):
     rec, sol = score._run(job["params"], job["command"], job["ic"], job["seed"], config, embed_config=False, keep=True)
     Jc, reason, _ = score.command_objective(rec, job["command"], config)
     dv = None
-    if job["body"] and sol is not None and rec["status"] == "ok":
+    if job["body"] and sol is not None and not reason:  # body only for a valid rhythm
         dv = body.dv_signal(sol.t, sol.y[:model.N], config.analysis_ms)
     return rec, Jc, reason, dv
 
@@ -114,7 +114,7 @@ def analyze(params, config, tests, ends_list, workers, out, pool_factory=Process
             bodies = list(pool.map(run_body, [(nets[k][3], jobs[k]["command"], e, K, config.analysis_ms) for k, K, e in tasks]))
             res = {t: b for t, b in zip(tasks, bodies)}
             rows, trajs = [], {}
-            for k, (j, (rec, Jc, reason, dv)) in enumerate(zip(jobs, nets)):
+            for k, (j, (rec, Jc, reason, dv)) in enumerate(zip(jobs, nets)):  # noqa: B007
                 for K in j["Ks"]:
                     row = {"test": test, "label": j["label"], "command": j["command"], "ic": rec["ic"], "ic_seed": rec["ic_seed"],
                            "K": K if j["body"] else np.nan, "p_ablate": j["params"].to_dict()["ablate"], **{c: rec.get(c) for c in SHOW}, "drive_clipped": rec["drive_clipped"], "status": rec["status"], "error": rec["error"],
@@ -127,6 +127,7 @@ def analyze(params, config, tests, ends_list, workers, out, pool_factory=Process
                             msgs.append(f"{e}: {b['message']}")
                         if b and b["traj"] is not None:
                             trajs[f"{j['label']}|{j['command']}|{e}|K{K:g}"] = b["traj"]
+                    row["body_skipped"] = ("" if dv is not None else "non_rest_ic" if not j["body"] else reason.replace("no_rhythm:", "")) if ends_list else "body_off"
                     row["body_message"] = "; ".join(msgs)
                     rows.append(row)
             with open(out / f"{test}.csv", "w", newline="") as fh:
