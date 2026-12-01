@@ -212,4 +212,4 @@ Built: `src/body.py` (18-position D-V -> natural spline -> 95-point rod curvatur
 Checks: default `System.rhs` / `jac` bit-identical to 4d98870 (2 commands x 3 option sets x 2 ICs; scratch check); `DOO_SLOW=1 tests/test_reference.py` 3 passed (AVB -0.2557 pinned); fast suite 59 passed / 2 skipped.
 Body acceptance (x4 gen 100, rest, held, K 10): AVB +0.0761, AVA +0.0787 L/s (~50 s per body run, 400 steps).
 Run: results/analysis_pipeline_2026-11-30/gen100_x4 (separate invocations, wall 97 + 378 + 204 + 204 + 193 s). Baseline J 1.3230 (DE 1.324).
-Open: the body input is rescaled to peak 6.3 whatever its amplitude, so a silent network gives a meaningless body speed (drive AVB x0.354 zero-ends: -6.25 L/s, an artefact); no pandas in the env, CSVs via `csv`.
+Open: the body input is rescaled to peak 6.3 whatever its amplitude, so a silent network gives a body speed of no meaning (drive AVB x0.354 zero-ends: -6.25e-05 L/s); no pandas in the env, CSVs via `csv`.
