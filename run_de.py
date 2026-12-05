@@ -104,9 +104,14 @@ class Runner:
         self.reuse = saved  # (population, energies) of a resumed run: returned for the first call without simulating
         if saved is not None:
             self.pop, self.energies = saved[0].copy(), saved[1].copy()
-        new = not (self.out / "evals.csv").exists()
-        self.fh = open(self.out / "evals.csv", "a", newline="")
-        self.w = csv.DictWriter(self.fh, fieldnames=["generation", "member", *NAMES, "J_c", "failed", *score.ROW_COLUMNS], extrasaction="ignore")
+        evals_path = self.out / "evals.csv"
+        fieldnames = ["generation", "member", *NAMES, "J_c", "failed", *score.ROW_COLUMNS]
+        new = not evals_path.exists() or evals_path.stat().st_size == 0
+        if not new:
+            with open(evals_path, newline="") as rf:
+                fieldnames = next(csv.reader(rf))
+        self.fh = open(evals_path, "a", newline="")
+        self.w = csv.DictWriter(self.fh, fieldnames=fieldnames, extrasaction="ignore")
         if new:
             self.w.writeheader()
 

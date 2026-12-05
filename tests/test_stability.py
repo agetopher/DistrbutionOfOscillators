@@ -170,3 +170,66 @@ def test_stability_config_hashes_and_validation():
         ScoreConfig(stability_window_ms=-1.0)
     with pytest.raises(ValueError):
         ScoreConfig(stability_step_ms=0.0)
+
+
+def test_low_frequency_steady_wave_has_no_leakage_drift():
+    # 0.11 Hz over 20 s (~2.2 cycles): Hann-WLS eliminates DC/negative-frequency leakage (old Hann phasor gave ~0.15 cycles)
+    m_nodet = metrics.run_metrics(T, synth_wave(f=0.11), ScoreConfig(detrend="none"))
+    assert m_nodet["phase_drift_cycles"] < 0.01
+    assert m_nodet["amp_drift_frac"] < 0.01
+    assert m_nodet["drift_flag"] is False
+    # Under default linear detrending, 0.25 Hz (lower edge of freq_band) stays < 0.01, and 0.11 Hz stays small (< 0.05, well below old ~0.15)
+    m_band = metrics.run_metrics(T, synth_wave(f=0.25))
+    assert m_band["phase_drift_cycles"] < 0.01 and m_band["amp_drift_frac"] < 0.01 and m_band["drift_flag"] is False
+    m_lin = metrics.run_metrics(T, synth_wave(f=0.11))
+    assert m_lin["phase_drift_cycles"] < 0.05 and m_lin["amp_drift_frac"] < 0.06 and m_lin["drift_flag"] is False
+
+
+def test_amp_drift_uses_temporal_midpoint_on_nonuniform_grid():
+    # Dense first half (0..10 s at 5 ms = 2000 pts), sparse second half (10..20 s at 40 ms = 250 pts)
+    t_dense = np.arange(0.0, 10000.0, 5.0)
+    t_sparse = np.arange(10000.0, 20000.0, 40.0)
+    t_nonunif = np.concatenate([t_dense, t_sparse])
+    # Amplitude is 10 mV for t < 10 s and 20 mV for t >= 10 s -> true |20 - 10| / 15 = 2/3
+    # (An index-midpoint split at t ~ 5.6 s would smear 10 and 20 mV into half 2 and mis-estimate.)
+    V = synth_wave(amp_fn=lambda s, t_s: np.where(t_s < 10.0, 10.0, 20.0), t=t_nonunif, f=0.5)
+    m = metrics.run_metrics(t_nonunif, V)
+    assert m["amp_drift_frac"] == pytest.approx(2.0 / 3.0, abs=0.03)
+
+
+def test_max_valid_objective_exact_delta_and_csv_string_inputs():
+    base = ScoreConfig()
+    for w, cap in ((1.0, 4.0), (2.5, 1.5), (0.0, 10.0)):
+        c = ScoreConfig(stability_weight=w, stability_cap=cap)
+        assert c.max_valid_objective() - base.max_valid_objective() == pytest.approx(w * cap, abs=1e-12)
+
+    # CSV-string inputs (as read by csv.DictReader)
+    csv_row = dict(status="ok", classification="rhythm", pa_cycles="1.3", frequency_hz="0.5",
+                   mean_abs_dv_phase_dev="0.05", linearity_r2="0.98", ui_raw="0.02",
+                   too_few_cycles="False", alternation_flag="False", harmonic_flag="False",
+                   unwrap_flag="False", phase_drift_cycles="0.25", amp_drift_frac="0.1", drift_flag="False")
+    ss = ScoreConfig(stability_weight=1.0, enforce_drift_flag=True)
+    J, reason, terms = score.command_objective(csv_row, "AVB", ss)
+    assert reason == "" and terms["stability"] == pytest.approx(0.35)
+    assert J == pytest.approx(0.0 + 0.05 + 0.0 + 0.5 * 0.02 + 5.0 * 0.02 + 1.0 * 0.35)
+    assert score.command_objective({**csv_row, "drift_flag": "True"}, "AVB", ss)[:2] == (ss.penalty, "drift_flag")
+    assert score.command_objective({**csv_row, "phase_drift_cycles": ""}, "AVB", ss)[:2] == (ss.penalty, "undefined:stability")
+    assert score.command_objective({**csv_row, "amp_drift_frac": "nan"}, "AVB", ss)[:2] == (ss.penalty, "undefined:stability")
+
+
+def test_enforce_drift_flag_with_zero_stability_weight_rejects_nan_and_missing():
+    cfg = ScoreConfig(stability_weight=0.0, enforce_drift_flag=True)
+    row = dict(status="ok", classification="rhythm", pa_cycles=1.3, frequency_hz=0.5, mean_abs_dv_phase_dev=0.05,
+               linearity_r2=0.98, ui_raw=0.02, too_few_cycles=False, alternation_flag=False, harmonic_flag=False,
+               unwrap_flag=False, phase_drift_cycles=np.nan, amp_drift_frac=0.05, drift_flag=False)
+    J, reason, terms = score.command_objective(row, "AVB", cfg)
+    assert reason == "undefined:phase_drift" and J == cfg.penalty and terms["stability"] == 0.0
+
+    # Finite phase_drift_cycles with drift_flag=False passes cleanly
+    J_ok, r_ok, _ = score.command_objective({**row, "phase_drift_cycles": 0.1}, "AVB", cfg)
+    assert r_ok == "" and np.isfinite(J_ok)
+
+    # Missing phase_drift_cycles raises ValueError when enforce_drift_flag=True
+    no_pd = {k: v for k, v in row.items() if k != "phase_drift_cycles"}
+    with pytest.raises(ValueError, match="phase_drift_cycles"):
+        score.command_objective(no_pd, "AVB", cfg)

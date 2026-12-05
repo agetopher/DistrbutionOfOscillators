@@ -88,11 +88,22 @@ def test_duration_dry_run(tmp_path):
     rows = list(csv.DictReader(open(out / "duration.csv")))
     assert len(rows) == 2 * 3 * 4  # 2 commands x 3 ICs x 4 windows
     assert [r["window_label"] for r in rows[:4]] == ["2-4s", "4-6s", "6-8s", "2-8s"]
+    assert {r["label"] for r in rows} == {"rest", "rand1", "rand2"}
     assert all(k in rows[0] for k in ("window_start_s", "window_end_s", "J_c", "failure", "phase_drift_cycles", "amp_drift_frac", "drift_flag"))
     assert (out / "duration.png").stat().st_size > 1000
     assert json.loads((out / "run_duration.json").read_text())["long_duration_ms"] == 8000.0
     with pytest.raises(SystemExit):
         an.main(argv)
+    # long_duration_ms == config.duration_ms is rejected (windows must be distinct)
+    with pytest.raises(ValueError):
+        an.duration_windows(ScoreConfig(duration_ms=4000.0, analysis_ms=2000.0), 4000.0)
+    with pytest.raises(SystemExit):
+        an.main(["--params", str(pj), "--tests", "duration", "--body", "none", "--out", str(tmp_path / "o_bad"),
+                 "--duration-ms", "4000", "--analysis-ms", "2000", "--long-duration-ms", "4000"])
+    # Config with duration_ms > 90000 defaults cleanly to 3 * duration_ms
+    long_cfg = ScoreConfig(duration_ms=100000.0, analysis_ms=20000.0)
+    wins = an.duration_windows(long_cfg, 3.0 * long_cfg.duration_ms)
+    assert len(wins) == 4 and len({w[0] for w in wins}) == 4 and wins[-1] == ("80-300s", 80000.0, 300000.0)
 
 
 def test_duration_body_only_on_final_window_rest(tmp_path, monkeypatch):
@@ -109,15 +120,17 @@ def test_duration_body_only_on_final_window_rest(tmp_path, monkeypatch):
 
     monkeypatch.setattr(an.body, "body_test", _fake_body)
     cfg = dataclasses.replace(ScoreConfig(ensemble_k=2), duration_ms=6000.0, analysis_ms=4000.0)
-    res = an.analyze(model.Params(), cfg, ["duration"], ["held"], 1, tmp_path, pool_factory=_Serial, long_duration_ms=12000.0)["duration"]
+    res = an.analyze(model.Params(), cfg, ["duration"], ["held"], 1, tmp_path, pool_factory=_Serial, long_duration_ms=18000.0)["duration"]
     assert len(res) == 2 * 2 * 4
-    # At most 2 body calls (rest IC x 2 commands on final window only)
-    assert len(calls) <= 2 and all(w == 4000.0 for _, _, w in calls)
+    # Exactly 2 body calls: rest IC x both commands on final window (14-18s) only
+    assert len(calls) == 2 and {c for c, _, _ in calls} == {"AVA", "AVB"} and all(w == 4000.0 for _, _, w in calls)
     for r in res:
         if r["ic"] != "rest":
             assert r["body_skipped"] == "non_rest_ic"
-        elif r["window_label"] != "8-12s":
+        elif r["window_label"] != "14-18s":
             assert r["body_skipped"] == "non_final_window"
-    if (tmp_path / "duration_traj.npz").exists():
-        z = np.load(tmp_path / "duration_traj.npz")
-        assert any(k.startswith("kappa|") for k in z.files) and any(k.startswith("alpha_in|") for k in z.files)
+        else:
+            assert r["body_skipped"] == ""
+    assert (tmp_path / "duration_traj.npz").exists()
+    z = np.load(tmp_path / "duration_traj.npz")
+    assert any(k.startswith("kappa|") for k in z.files) and any(k.startswith("alpha_in|") for k in z.files)

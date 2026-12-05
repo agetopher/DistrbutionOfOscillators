@@ -14,11 +14,13 @@ rerun(row, save_traces=None, config=None)
 
 objective(params, config=None, ics=None)
     J = sum over commands of the aggregate over the ensemble ICs (``config.ensemble_k``, aggregate ``ensemble_aggregate``) of
-        J_c = w1 d(P/A, B_c) + w2 mean|phi_DV - 0.5| + w3 d(f, freq_band) + w4 (1 - R^2) + w5 UI,
+        J_c = w1 d(P/A, B_c) + w2 mean|phi_DV - 0.5| + w3 d(f, freq_band) + w4 (1 - R^2) + w5 UI + w_stab stability,
+    where ``stability = min(phase_drift_cycles + amp_drift_frac, stability_cap)`` (0 when ``stability_weight == 0``) and
     d(x, [lo, hi]) = distance to the band (0 inside).  A command is *failed* if its status is not 'ok', it is not
-    'rhythm', too_few_cycles / alternation / harmonic / unwrap flag is set, or a term is not finite (a UI that the gate
-    closed is no term); a failed command contributes ``config.penalty``.  J is always finite.  With K > 1 and the 'mean'
-    aggregate a failed IC adds penalty / K, so read ``details[c]['failed']`` rather than comparing J with the penalty.
+    'rhythm', too_few_cycles / alternation / harmonic / unwrap flag is set, ``drift_flag`` is set (or ``phase_drift_cycles``
+    is non-finite) when ``enforce_drift_flag=True``, or a term is not finite (a UI that the gate closed is no term); a failed
+    command contributes ``config.penalty``.  J is always finite.  With K > 1 and the 'mean' aggregate a failed IC adds
+    penalty / K, so read ``details[c]['failed']`` rather than comparing J with the penalty.
 """
 
 import functools
@@ -164,8 +166,8 @@ def rerun(row, save_traces=None, config=None, force=False):
         config = config_from_dict(json.loads(row["config_json"]))
     if not force and (not row.get("metric_hash") or config.metric_hash() != row["metric_hash"]):
         raise ValueError(f"row metric_hash {row.get('metric_hash') or '(none)'} does not match this config ({config.metric_hash()}): "
-                         "the row predates the core rewrite or used other metric settings; rerun it with the code at the "
-                         "pre-rewrite tag, or pass force=True to re-simulate anyway")
+                         "the row predates the core rewrite, uses an earlier metric schema, or used other metric settings; "
+                         "rerun it with the code at the pre-rewrite tag, or pass force=True to re-simulate anyway")
     if row.get("git_commit") and row["git_commit"] != git_commit():
         warnings.warn(f"row was produced at {row['git_commit']}, code is at {git_commit()}; results may differ")
     new, sol = _run(params_from_dict({k: v for k, v in row.items() if k.startswith('p_')}), row["command"], row["ic"], int(float(row["ic_seed"])), config,
@@ -274,11 +276,14 @@ def failure_reason(rec, terms, config=None):
         if as_flag(rec.get(flag)):
             return reason
     if config is not None and config.enforce_drift_flag:
-        if "drift_flag" not in rec:
-            raise ValueError("row has no drift_flag column; it cannot be scored with enforce_drift_flag=True")
+        if "drift_flag" not in rec or "phase_drift_cycles" not in rec:
+            raise ValueError("row has no drift columns (drift_flag, phase_drift_cycles); it cannot be scored with enforce_drift_flag=True")
         if as_flag(rec.get("drift_flag")):
             return "drift_flag"
     bad = [k for k, v in terms.items() if not np.isfinite(v)]
+    if config is not None and config.enforce_drift_flag and config.stability_weight == 0.0:
+        if not np.isfinite(as_float(rec.get("phase_drift_cycles"))):
+            bad.append("phase_drift")
     return f"undefined:{'+'.join(bad)}" if bad else ""
 
 
@@ -289,8 +294,8 @@ def command_objective(rec, command, config=None):
         raise ValueError("row has no ui_raw column (it predates the core rewrite); it cannot be re-scored")
     if config.stability_weight > 0.0 and ("phase_drift_cycles" not in rec or "amp_drift_frac" not in rec):
         raise ValueError("row has no stability columns (phase_drift_cycles, amp_drift_frac); it cannot be scored with stability_weight > 0")
-    if config.enforce_drift_flag and "drift_flag" not in rec:
-        raise ValueError("row has no drift_flag column; it cannot be scored with enforce_drift_flag=True")
+    if config.enforce_drift_flag and ("drift_flag" not in rec or "phase_drift_cycles" not in rec):
+        raise ValueError("row has no drift columns (drift_flag, phase_drift_cycles); it cannot be scored with enforce_drift_flag=True")
     try:
         terms = command_terms(rec, command, config)
         reason = failure_reason(rec, terms, config)

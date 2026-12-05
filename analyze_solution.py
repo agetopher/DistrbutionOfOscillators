@@ -45,7 +45,6 @@ CLASSES = model.ALL_CLASSES
 DRIVE_FACTORS = 0.25 * 16.0 ** (np.arange(9) / 8.0)  # 0.25 .. 4, log-spaced, 1.0 in the middle
 VISC_K = (1.5, 2.0, 3.0, 4.0, 5.0, 6.5, 8.0, 10.0)
 SHOW = ("p_placement", "p_I_AVA", "p_I_AVB")
-DEFAULT_LONG_DURATION_MS = 90000.0
 
 
 # ----------------------------------------------------------------------------- inputs
@@ -86,11 +85,11 @@ def build_jobs(test, params, config):
 
 
 def duration_windows(config, long_duration_ms):
-    """Four (label, start_ms, end_ms) windows on one long simulation: early, mid, final (each analysis_ms) + full post-transient."""
+    """Four distinct (label, start_ms, end_ms) windows on one long simulation: early, mid, final (each analysis_ms) + full post-transient."""
     T, W = float(long_duration_ms), float(config.analysis_ms)
     t_start = float(config.duration_ms) - W
-    if not np.isfinite(T) or T < config.duration_ms:
-        raise ValueError(f"long_duration_ms={long_duration_ms} must be finite and >= config.duration_ms ({config.duration_ms})")
+    if not np.isfinite(T) or T <= config.duration_ms:
+        raise ValueError(f"long_duration_ms={long_duration_ms} must be finite and > config.duration_ms ({config.duration_ms})")
     mid_start = 0.5 * (t_start + (T - W))
     specs = [(t_start, t_start + W), (mid_start, mid_start + W), (T - W, T), (t_start, T)]
     return [(f"{a / 1000.0:g}-{b / 1000.0:g}s", a, b) for a, b in specs]
@@ -163,7 +162,7 @@ def analyze(params, config, tests, ends_list, workers, out, pool_factory=Process
                         is_final = w_idx == 2
                         for K in j["Ks"]:
                             row = {
-                                "test": test, "label": w_label, "window_label": w_label,
+                                "test": test, "label": j["label"], "window_label": w_label,
                                 "window_start_s": w_start_s, "window_end_s": w_end_s,
                                 "command": j["command"], "ic": rec["ic"], "ic_seed": rec["ic_seed"],
                                 "K": K if (j["body"] and is_final) else np.nan, "p_ablate": j["params"].to_dict()["ablate"],
@@ -225,13 +224,13 @@ def analyze(params, config, tests, ends_list, workers, out, pool_factory=Process
                 w.writerows(rows)
             if trajs:
                 np.savez_compressed(out / f"{test}_traj.npz", **trajs)
-            figure(rows, test, ends_list, out / f"{test}.png")
+            figure(rows, test, ends_list, out / f"{test}.png", ensemble_aggregate=config.ensemble_aggregate)
             results[test] = rows
             print(f"{test}: {len(rows)} rows, {len(tasks)} body runs, {time.perf_counter() - t0:.0f} s", flush=True)
     return results
 
 
-def figure(rows, test, ends_list, path):
+def figure(rows, test, ends_list, path, ensemble_aggregate="mean"):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -246,28 +245,50 @@ def figure(rows, test, ends_list, path):
             ("amp_drift_frac", "amp drift (frac)"),
             ("J_c", "J_c (symlog)"),
         ]
-        labels = list(dict.fromkeys(r["window_label"] for r in rows))
-        fig, axes = plt.subplots(len(panels), 1, figsize=(max(6.5, 1.4 * len(labels) + 2.5), 2.1 * len(panels)), squeeze=False, sharex=True)
+        win_labels = list(dict.fromkeys(r["window_label"] for r in rows))
+        ic_labels = list(dict.fromkeys(r["label"] for r in rows))
+        ic_offs = np.linspace(-0.07, 0.07, len(ic_labels)) if len(ic_labels) > 1 else [0.0]
+        ic_offset_map = dict(zip(ic_labels, ic_offs))
+        fig, axes = plt.subplots(len(panels), 1, figsize=(max(6.8, 1.5 * len(win_labels) + 2.5), 2.1 * len(panels)), squeeze=False, sharex=True)
         for ax, (col, title) in zip(axes[:, 0], panels):
             for n, c in enumerate(model.COMMANDS):
-                offset = (n - 0.5) * 0.16
-                xs, means = [], []
-                for idx, lab in enumerate(labels):
-                    vals = num([r for r in rows if r["command"] == c and r["window_label"] == lab], col)
-                    fin = vals[np.isfinite(vals)]
-                    if fin.size:
-                        ax.scatter(np.full(fin.size, idx + offset), fin, s=22, alpha=0.55, color=f"C{n}")
-                        xs.append(idx + offset)
-                        means.append(float(fin.mean()))
-                ax.plot(xs, means, "s-", lw=1.5, ms=5, color=f"C{n}", label=c)
+                cmd_off = (n - 0.5) * 0.28
+                xs, agg_vals = [], []
+                for idx, wlab in enumerate(win_labels):
+                    sub = [r for r in rows if r["command"] == c and r["window_label"] == wlab]
+                    for r in sub:
+                        val = np.nan if r[col] in (None, "") else float(r[col])
+                        if not np.isfinite(val):
+                            continue
+                        x = idx + cmd_off + ic_offset_map[r["label"]]
+                        failed = bool(r.get("failure"))
+                        if failed:
+                            ax.scatter(x, val, s=28, marker="x", color=f"C{n}", alpha=0.85, linewidths=1.3)
+                        else:
+                            mk = "o" if r["ic"] == "rest" else "^"
+                            ax.scatter(x, val, s=24, marker=mk, color=f"C{n}", alpha=0.65)
+                    if col == "J_c":
+                        vals = num(sub, col)
+                        fin = vals[np.isfinite(vals)]
+                        if fin.size:
+                            xs.append(idx + cmd_off)
+                            agg_vals.append(score.aggregate(fin, ensemble_aggregate))
+                    else:
+                        valid = [r for r in sub if not r.get("failure")]
+                        vals = num(valid, col)
+                        fin = vals[np.isfinite(vals)]
+                        if fin.size:
+                            xs.append(idx + cmd_off)
+                            agg_vals.append(float(fin.mean()))
+                ax.plot(xs, agg_vals, "s-", lw=1.5, ms=4.5, color=f"C{n}", label=c)
             ax.set_ylabel(title, fontsize=8)
             if col == "J_c":
                 ax.set_yscale("symlog", linthresh=1.0)
-        axes[-1, 0].set_xticks(range(len(labels)))
-        axes[-1, 0].set_xticklabels(labels)
+        axes[-1, 0].set_xticks(range(len(win_labels)))
+        axes[-1, 0].set_xticklabels(win_labels)
         axes[-1, 0].set_xlabel("analysis window")
         axes[0, 0].legend(fontsize=8)
-        axes[0, 0].set_title("duration", fontsize=10, loc="left")
+        axes[0, 0].set_title(f"duration (o: rest, ^: rand, x: failed; line: valid mean / J_c {ensemble_aggregate})", fontsize=9, loc="left")
         fig.tight_layout()
         fig.savefig(path, dpi=120)
         plt.close(fig)
@@ -317,7 +338,7 @@ def main(argv=None):
     ap.add_argument("--duration-ms", type=float, help="override the config duration (dry runs)")
     ap.add_argument("--analysis-ms", type=float, help="override the config analysis window (dry runs)")
     ap.add_argument("--long-duration-ms", type=float, default=None,
-                    help="simulation duration for the 'duration' test (default 90000 ms, or 3x duration_ms for dry runs)")
+                    help="simulation duration for the 'duration' test (default 3 * duration_ms, i.e. 90000 ms for 30 s configs)")
     a = ap.parse_args(argv)
     tests = [t for t in a.tests.split(",") if t]
     ends_list = [e for e in a.body.split(",") if e and e != "none"]
@@ -334,14 +355,18 @@ def main(argv=None):
     if problems := params.problems():
         sys.exit(f"error: invalid parameters: {problems}")
     config = config or ScoreConfig(ensemble_k=3)
-    if a.duration_ms or a.analysis_ms:
-        config = dataclasses.replace(config, duration_ms=a.duration_ms or config.duration_ms, analysis_ms=a.analysis_ms or config.analysis_ms)
+    if a.duration_ms is not None or a.analysis_ms is not None:
+        config = dataclasses.replace(
+            config,
+            duration_ms=config.duration_ms if a.duration_ms is None else a.duration_ms,
+            analysis_ms=config.analysis_ms if a.analysis_ms is None else a.analysis_ms,
+        )
     long_duration_ms = a.long_duration_ms
     if "duration" in tests:
         if long_duration_ms is None:
-            long_duration_ms = 3.0 * config.duration_ms if a.duration_ms else DEFAULT_LONG_DURATION_MS
-        if not np.isfinite(long_duration_ms) or long_duration_ms < config.duration_ms:
-            sys.exit(f"error: --long-duration-ms ({long_duration_ms}) must be finite and >= config.duration_ms ({config.duration_ms})")
+            long_duration_ms = 3.0 * config.duration_ms
+        if not np.isfinite(long_duration_ms) or long_duration_ms <= config.duration_ms:
+            sys.exit(f"error: --long-duration-ms ({long_duration_ms}) must be finite and > config.duration_ms ({config.duration_ms})")
     out = Path(a.out)
     names = [f"{t}{x}" for t in tests for x in (".csv", ".png", "_traj.npz")] + [f"run_{'_'.join(tests)}.json"]
     if clash := [n for n in names if (out / n).exists()]:

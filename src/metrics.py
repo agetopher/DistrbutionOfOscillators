@@ -37,11 +37,12 @@ cycle_cv, n_cycles
     Peaks of segment 0's D-V signal (find_peaks, prominence >= max(0.5 x its peak-to-peak, 0.5 mV)); CV = s.d./mean of the
     inter-peak intervals (NaN with < 3 peaks); n_cycles = number of peaks.
 phase_drift_cycles, amp_drift_frac, drift_flag
-    Temporal stability across the analysis window at frequency_hz.  ``phase_drift_cycles`` = max across segments of the
-    peak-to-peak excursion (cycles) of unwrapped relative phase vs. segment 0 across sliding Hann sub-windows (NaN if < 2
-    valid sub-windows or any segment drops below MIN_PP_MV).  ``amp_drift_frac`` = max across segments of
-    |A2 - A1| / (0.5 (A1 + A2)) between the first and second halves of the window (NaN if mean < MIN_PP_MV).
-    ``drift_flag`` = phase_drift_cycles > drift_limit.
+    Temporal stability across the analysis window at frequency_hz, estimated via Hann-weighted 3-parameter linear least
+    squares onto [1, cos(2 pi f t), sin(2 pi f t)] (eliminating DC and negative-frequency leakage on short/low-f windows).
+    ``phase_drift_cycles`` = max across segments of the peak-to-peak excursion (cycles) of unwrapped relative phase vs.
+    segment 0 across sliding sub-windows (NaN if < 2 valid sub-windows or any segment drops below MIN_PP_MV).
+    ``amp_drift_frac`` = max across segments of |A2 - A1| / (0.5 (A1 + A2)) between the first and second halves of the
+    window split at midpoint time (NaN if mean < MIN_PP_MV).  ``drift_flag`` = phase_drift_cycles > drift_limit.
 classification
     'rhythm' if frequency_hz is finite, >= f_min_hz, not too_few_cycles and dv_fundamental_pp_mv >= rhythm_pp_mv (15 mV on the summed
     signal, Chris 2026-10-17); else 'latched' if any neuron's mean V exceeds T (tonic plateau), else 'silent'.
@@ -317,6 +318,18 @@ def dominant_dv_frequency(time, dv, f_min):
     return best_f, best_s
 
 
+def _hann_wls_phasors(time, traces, frequency_hz):
+    """Complex fundamental amplitudes Z = a - i b (shape (n_seg,)) from Hann-weighted linear least squares onto
+    [1, cos(2 pi f t), sin(2 pi f t)].  Eliminates DC and negative-frequency leakage; fundamental p-p = 2|Z|."""
+    t_s = np.asarray(time, dtype=float) / 1000.0
+    Y = np.asarray(traces, dtype=float)
+    w = 2.0 * np.pi * frequency_hz * t_s
+    sw = np.sqrt(np.hanning(t_s.size))
+    A = np.column_stack([sw, sw * np.cos(w), sw * np.sin(w)])
+    coef, _, _, _ = np.linalg.lstsq(A, (sw[None, :] * Y).T, rcond=None)
+    return coef[1] - 1j * coef[2]
+
+
 def phase_drift(time, dv, frequency_hz, config):
     """Peak-to-peak excursion (cycles) of relative segment phase vs. segment 0 across sliding sub-windows.
     Returns NaN if fewer than 2 valid sub-windows or any segment drops below MIN_PP_MV in any sub-window."""
@@ -344,8 +357,7 @@ def phase_drift(time, dv, frequency_hz, config):
         i1 = int(np.searchsorted(time, s0 + win_ms + 1e-9, side="right"))
         if i1 - i0 < 4:
             return np.nan
-        t_w = time[i0:i1]
-        z = np.array([phasor(t_w, dv[s, i0:i1], frequency_hz) for s in range(n_seg)])
+        z = _hann_wls_phasors(time[i0:i1], dv[:, i0:i1], frequency_hz)
         if np.any(2.0 * np.abs(z) < MIN_PP_MV):
             return np.nan
         rel[k] = np.angle(z * np.conj(z[0]))
@@ -354,24 +366,20 @@ def phase_drift(time, dv, frequency_hz, config):
 
 
 def amp_drift(time, dv, frequency_hz):
-    """Max across segments of |A2 - A1| / (0.5 * (A1 + A2)) between first and second halves of the window.
+    """Max across segments of |A2 - A1| / (0.5 * (A1 + A2)) between first and second halves split at midpoint time.
     Returns NaN if either half has < 4 samples or any segment's mean fundamental p-p < MIN_PP_MV."""
     time = np.asarray(time, dtype=float)
-    if not np.isfinite(frequency_hz) or frequency_hz <= 0:
+    if not np.isfinite(frequency_hz) or frequency_hz <= 0 or time.size < 8:
         return np.nan
-    mid = time.size // 2
+    mid = int(np.searchsorted(time, 0.5 * (float(time[0]) + float(time[-1]))))
     if mid < 4 or (time.size - mid) < 4:
         return np.nan
-    t1, t2 = time[:mid], time[mid:]
-    ratios = []
-    for s in range(dv.shape[0]):
-        a1 = fundamental_pp(t1, dv[s, :mid], frequency_hz)
-        a2 = fundamental_pp(t2, dv[s, mid:], frequency_hz)
-        mean_a = 0.5 * (a1 + a2)
-        if mean_a < MIN_PP_MV:
-            return np.nan
-        ratios.append(abs(a2 - a1) / mean_a)
-    return float(np.max(ratios))
+    a1 = 2.0 * np.abs(_hann_wls_phasors(time[:mid], dv[:, :mid], frequency_hz))
+    a2 = 2.0 * np.abs(_hann_wls_phasors(time[mid:], dv[:, mid:], frequency_hz))
+    mean_a = 0.5 * (a1 + a2)
+    if np.any(mean_a < MIN_PP_MV):
+        return np.nan
+    return float(np.max(np.abs(a2 - a1) / mean_a))
 
 
 def run_metrics(time, voltage, config=None):

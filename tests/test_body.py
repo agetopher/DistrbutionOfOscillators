@@ -113,6 +113,12 @@ def test_plot_kymogram_writes_png(tmp_path):
     out = tmp_path / "kym.png"
     body.plot_kymogram(alpha_in, kappa, out, title="synthetic AVB", dt_s=body.DT_S, speed=0.08, straightness=0.95)
     assert out.exists() and out.stat().st_size > 1000
+    with pytest.raises(ValueError):
+        body.plot_kymogram(alpha_in, kappa[:, :10], out)
+    with pytest.raises(ValueError):
+        body.plot_kymogram(np.empty((0, 0)), np.empty((0, 0)), out)
+    with pytest.raises(ValueError):
+        body.plot_kymogram(alpha_in, kappa, out, dt_s=0.0)
 
 
 def test_body_kymograms_cli_and_no_overwrite(tmp_path, monkeypatch):
@@ -131,6 +137,12 @@ def test_body_kymograms_cli_and_no_overwrite(tmp_path, monkeypatch):
     x0 = run_de.default_x()
     np.savez(gen_dir / "gen_0000.npz", population=x0[None, :], energies=np.array([1.0]), best_x=x0, best_J=1.0, generation=0)
 
+    # Invalid point spec fails before creating output dir
+    bad_out = tmp_path / "never_created"
+    with pytest.raises(SystemExit):
+        bk.main(["--point", str(gen_dir / "missing.npz:0"), "--out", str(bad_out)])
+    assert not bad_out.exists()
+
     def _fake_body(t_ms, V, command, ends="held", K=10.0, amp=body.AMP, window_ms=20000.0, dv=None):
         a = body.curvature(body.dv_signal(t_ms, V, window_ms), ends, amp)
         return {"speed": 0.05, "straightness": 0.9, "traj": np.zeros((1, 3, body.N_ROD)),
@@ -138,8 +150,9 @@ def test_body_kymograms_cli_and_no_overwrite(tmp_path, monkeypatch):
 
     monkeypatch.setattr(bk.body, "body_test", _fake_body)
     out = tmp_path / "kym_out"
+    # Use 6000/4000 ms so default Params is a rhythm under both commands
     argv = ["--point", f"{gen_dir / 'gen_0000.npz'}:0", "--ic", "rest", "--ends", "held", "--K", "10",
-            "--out", str(out), "--duration-ms", "3000", "--analysis-ms", "1500"]
+            "--out", str(out), "--duration-ms", "6000", "--analysis-ms", "4000"]
     bk.main(argv)
     rows = list(csv.DictReader(open(out / "summary.csv")))
     assert len(rows) == 2 and {r["command"] for r in rows} == {"AVB", "AVA"}
@@ -148,3 +161,15 @@ def test_body_kymograms_cli_and_no_overwrite(tmp_path, monkeypatch):
     assert all((out / r["kymogram_png"]).stat().st_size > 1000 for r in rows)
     with pytest.raises(SystemExit):
         bk.main(argv)
+
+    # Silent network skips body_test unless --force-body is passed
+    silent_x = x0.copy()
+    silent_x[run_de.NAMES.index("I_AVA")] = np.log(1e-6)
+    silent_x[run_de.NAMES.index("I_AVB")] = np.log(1e-6)
+    np.savez(gen_dir / "gen_silent.npz", population=silent_x[None, :], energies=np.array([2000.0]), best_x=silent_x, best_J=2000.0, generation=0)
+    monkeypatch.setattr(bk.body, "body_test", lambda *a, **k: pytest.fail("body must be skipped for silent network"))
+    out_s = tmp_path / "kym_silent"
+    bk.main(["--point", f"{gen_dir / 'gen_silent.npz'}:0", "--out", str(out_s), "--duration-ms", "3000", "--analysis-ms", "1500"])
+    srows = list(csv.DictReader(open(out_s / "summary.csv")))
+    assert all(r["body_message"] == "skipped (silent)" and r["kymogram_png"] == "" for r in srows)
+    assert not (out_s / "kymograms.npz").exists()

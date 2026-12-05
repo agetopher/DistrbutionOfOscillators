@@ -94,8 +94,12 @@ def plot_kymogram(alpha_in, kappa, path, title="", dt_s=DT_S, speed=None, straig
 
     alpha_in = np.asarray(alpha_in, dtype=float)
     kappa = np.asarray(kappa, dtype=float)
-    if alpha_in.ndim != 2 or kappa.ndim != 2:
-        raise ValueError("alpha_in and kappa must be 2D arrays of shape (n_rod, steps)")
+    if alpha_in.ndim != 2 or kappa.ndim != 2 or alpha_in.shape != kappa.shape:
+        raise ValueError(f"alpha_in and kappa must be matching 2D arrays of shape (n_rod, steps); got {alpha_in.shape} vs {kappa.shape}")
+    if alpha_in.size == 0:
+        raise ValueError("alpha_in and kappa must be non-empty")
+    if not np.isfinite(dt_s) or float(dt_s) <= 0.0:
+        raise ValueError(f"dt_s must be finite and > 0 (got {dt_s!r})")
     t_s = alpha_in.shape[1] * float(dt_s)
     finite_max = [float(np.nanmax(np.abs(a))) for a in (alpha_in, kappa) if np.isfinite(a).any()]
     vmax = max(finite_max) if finite_max else 1.0
