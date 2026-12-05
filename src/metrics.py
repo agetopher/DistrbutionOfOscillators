@@ -36,6 +36,12 @@ dv_fundamental_pp_mv, dv_peak_to_peak_mv
 cycle_cv, n_cycles
     Peaks of segment 0's D-V signal (find_peaks, prominence >= max(0.5 x its peak-to-peak, 0.5 mV)); CV = s.d./mean of the
     inter-peak intervals (NaN with < 3 peaks); n_cycles = number of peaks.
+phase_drift_cycles, amp_drift_frac, drift_flag
+    Temporal stability across the analysis window at frequency_hz.  ``phase_drift_cycles`` = max across segments of the
+    peak-to-peak excursion (cycles) of unwrapped relative phase vs. segment 0 across sliding Hann sub-windows (NaN if < 2
+    valid sub-windows or any segment drops below MIN_PP_MV).  ``amp_drift_frac`` = max across segments of
+    |A2 - A1| / (0.5 (A1 + A2)) between the first and second halves of the window (NaN if mean < MIN_PP_MV).
+    ``drift_flag`` = phase_drift_cycles > drift_limit.
 classification
     'rhythm' if frequency_hz is finite, >= f_min_hz, not too_few_cycles and dv_fundamental_pp_mv >= rhythm_pp_mv (15 mV on the summed
     signal, Chris 2026-10-17); else 'latched' if any neuron's mean V exceeds T (tonic plateau), else 'silent'.
@@ -57,9 +63,11 @@ MIN_PP_MV = 0.5  # a trace with fundamental peak-to-peak below this is flat
 F_MAX_HZ = 3.0
 CYCLE_PROMINENCE_FRACTION = 0.5
 METRIC_FIELDS = ("duration_ms", "analysis_ms", "f_min_hz", "rhythm_pp_mv", "harmonic_tolerance", "unwrap_limit",
-                 "detrend", "min_cycles", "alternation_threshold", "alternation_fraction")
+                 "detrend", "min_cycles", "alternation_threshold", "alternation_fraction",
+                 "stability_window_ms", "stability_step_ms", "drift_limit")
 OBJECTIVE_FIELDS = ("weights", "penalty", "pa_bands", "freq_band", "ui_gate", "ui_pa_floor", "ui_cap",
-                    "ensemble_k", "ensemble_aggregate")
+                    "ensemble_k", "ensemble_aggregate",
+                    "stability_weight", "stability_cap", "enforce_drift_flag")
 UI_GATES = ("in_band", "always", "abs_pa_floor", "max_outside", "off")
 AGGREGATES = ("mean", "worst")
 DETRENDS = ("linear", "none")
@@ -83,12 +91,18 @@ class ScoreConfig:
     alternation_fraction: float = 0.5
     harmonic_tolerance: float = 0.15
     unwrap_limit: float = 0.4
+    stability_window_ms: float = 4000.0
+    stability_step_ms: float = 500.0
+    drift_limit: float = 0.5
     ui_gate: str = "in_band"  # 'in_band' | 'always' | 'abs_pa_floor' | 'max_outside' | 'off' (see score.ui_term)
     ui_pa_floor: float = 0.2
     ui_cap: float = 0.4
     pa_bands: dict = field(default_factory=lambda: {"AVB": (1.24, 1.63), "AVA": (-1.43, -0.71)})
     freq_band: tuple = (0.25, 0.6)
     weights: tuple = (1.0, 1.0, 0.5, 0.5, 5.0)  # (pa, dv_phase, freq, linearity, ui)
+    stability_weight: float = 0.0
+    stability_cap: float = 4.0
+    enforce_drift_flag: bool = False
     penalty: float = 1000.0  # contribution of a failed command to J
     ensemble_k: int = 1
     ensemble_aggregate: str = "mean"
@@ -102,6 +116,7 @@ class ScoreConfig:
         if not math.isfinite(k) or k != int(k):
             raise ValueError(f"invalid ScoreConfig: ensemble_k={self.ensemble_k!r} is not an integer")
         sf("ensemble_k", int(k))
+        sf("enforce_drift_flag", model.parse_bool(self.enforce_drift_flag))
         sf("pa_bands", {str(c): tuple(float(x) for x in v) for c, v in dict(self.pa_bands).items()})
         sf("freq_band", tuple(float(x) for x in self.freq_band))
         sf("weights", tuple(float(x) for x in self.weights))
@@ -123,11 +138,12 @@ class ScoreConfig:
             out.append("analysis_ms must be in (0, duration_ms]")
         if not (fin(self.f_min_hz) and 0 < self.f_min_hz < F_MAX_HZ):
             out.append("f_min_hz must be in (0, 3) Hz")
-        for name in ("rhythm_pp_mv", "harmonic_tolerance", "min_cycles", "ui_pa_floor"):
+        for name in ("rhythm_pp_mv", "harmonic_tolerance", "min_cycles", "ui_pa_floor", "stability_weight"):
             if not (fin(getattr(self, name)) and getattr(self, name) >= 0):
                 out.append(f"{name} must be finite and >= 0")
-        if not (fin(self.ui_cap) and self.ui_cap > 0):
-            out.append("ui_cap must be finite and > 0")
+        for name in ("ui_cap", "stability_window_ms", "stability_step_ms", "drift_limit", "stability_cap"):
+            if not (fin(getattr(self, name)) and getattr(self, name) > 0):
+                out.append(f"{name} must be finite and > 0")
         if not (fin(self.unwrap_limit) and 0 < self.unwrap_limit <= 0.5):
             out.append("unwrap_limit must be in (0, 0.5] cycles")
         if not (fin(self.alternation_threshold) and 0 <= self.alternation_threshold <= 0.5):
@@ -154,7 +170,8 @@ class ScoreConfig:
         pa = max(max(lo + span, span - hi, 0.0) for lo, hi in self.pa_bands.values())
         freq = max(self.freq_band[0] - self.f_min_hz, F_MAX_HZ - self.freq_band[1], 0.0)
         w = self.weights
-        return w[0] * pa + w[1] * 0.5 + w[2] * freq + w[3] * 1.0 + w[4] * self.ui_cap
+        return (w[0] * pa + w[1] * 0.5 + w[2] * freq + w[3] * 1.0 + w[4] * self.ui_cap
+                + self.stability_weight * self.stability_cap)
 
     def to_dict(self):
         d = asdict(self)
@@ -300,6 +317,63 @@ def dominant_dv_frequency(time, dv, f_min):
     return best_f, best_s
 
 
+def phase_drift(time, dv, frequency_hz, config):
+    """Peak-to-peak excursion (cycles) of relative segment phase vs. segment 0 across sliding sub-windows.
+    Returns NaN if fewer than 2 valid sub-windows or any segment drops below MIN_PP_MV in any sub-window."""
+    time = np.asarray(time, dtype=float)
+    window_ms = float(time[-1]) - float(time[0])
+    if not np.isfinite(frequency_hz) or frequency_hz <= 0 or window_ms <= 0:
+        return np.nan
+    win_ms = min(max(config.stability_window_ms, 2000.0 / frequency_hz), 0.5 * window_ms)
+    step_ms = min(config.stability_step_ms, 0.25 * window_ms)
+    if win_ms <= 0 or step_ms <= 0:
+        return np.nan
+    t0, last_start = float(time[0]), float(time[-1]) - win_ms
+    if last_start <= t0 + 1e-6:
+        return np.nan
+    n_steps = int(math.floor((last_start - t0) / step_ms))
+    starts = [t0 + k * step_ms for k in range(n_steps + 1)]
+    if last_start - starts[-1] > 1e-6:
+        starts.append(last_start)
+    if len(starts) < 2:
+        return np.nan
+    n_seg = dv.shape[0]
+    rel = np.empty((len(starts), n_seg), dtype=float)
+    for k, s0 in enumerate(starts):
+        i0 = int(np.searchsorted(time, s0 - 1e-9, side="left"))
+        i1 = int(np.searchsorted(time, s0 + win_ms + 1e-9, side="right"))
+        if i1 - i0 < 4:
+            return np.nan
+        t_w = time[i0:i1]
+        z = np.array([phasor(t_w, dv[s, i0:i1], frequency_hz) for s in range(n_seg)])
+        if np.any(2.0 * np.abs(z) < MIN_PP_MV):
+            return np.nan
+        rel[k] = np.angle(z * np.conj(z[0]))
+    rel_cycles = np.unwrap(rel, axis=0) / (2.0 * np.pi)
+    return float(np.max(np.ptp(rel_cycles, axis=0)))
+
+
+def amp_drift(time, dv, frequency_hz):
+    """Max across segments of |A2 - A1| / (0.5 * (A1 + A2)) between first and second halves of the window.
+    Returns NaN if either half has < 4 samples or any segment's mean fundamental p-p < MIN_PP_MV."""
+    time = np.asarray(time, dtype=float)
+    if not np.isfinite(frequency_hz) or frequency_hz <= 0:
+        return np.nan
+    mid = time.size // 2
+    if mid < 4 or (time.size - mid) < 4:
+        return np.nan
+    t1, t2 = time[:mid], time[mid:]
+    ratios = []
+    for s in range(dv.shape[0]):
+        a1 = fundamental_pp(t1, dv[s, :mid], frequency_hz)
+        a2 = fundamental_pp(t2, dv[s, mid:], frequency_hz)
+        mean_a = 0.5 * (a1 + a2)
+        if mean_a < MIN_PP_MV:
+            return np.nan
+        ratios.append(abs(a2 - a1) / mean_a)
+    return float(np.max(ratios))
+
+
 def run_metrics(time, voltage, config=None):
     """All metrics from post-transient whole-network voltages (cells x time); ``time`` in ms starting at 0."""
     config = ScoreConfig() if config is None else config
@@ -319,6 +393,7 @@ def run_metrics(time, voltage, config=None):
         "dv_peak_to_peak_mv": float(np.mean(np.ptp(dv, axis=1))),
         "harmonic_flag": bool(np.isfinite(f) and np.isfinite(side) and abs(f / side - 2.0) <= config.harmonic_tolerance),
         "too_few_cycles": bool(np.isfinite(f) and f * window_s < config.min_cycles),
+        "phase_drift_cycles": np.nan, "amp_drift_frac": np.nan, "drift_flag": False,
     }
     out.update(cycle_metrics(time, dv[seg]))
     if np.isfinite(f):
@@ -327,12 +402,16 @@ def run_metrics(time, voltage, config=None):
         phases = np.array([folded_dv_phase(time, dorsal[s], ventral[s], f) for s in range(n)])
         lost = ~(np.abs(phases - 0.5) <= config.alternation_threshold)  # a NaN phase (flat side) counts as lost
         ui = undulatory_index(steps)
+        pd = phase_drift(time, dv, f, config)
+        ad = amp_drift(time, dv, f)
         out.update({
             "pa_cycles": span, "linearity_r2": r2, "phase_steps_cycles": steps, "ui": ui, "ui_raw": ui,
             "unwrap_flag": bool(np.any(np.abs(steps) > config.unwrap_limit)),
             "mean_abs_dv_phase_dev": float(np.mean(np.abs(phases - 0.5))) if np.all(np.isfinite(phases)) else np.nan,
             "alternation_lost_fraction": float(np.mean(lost)), "alternation_flag": bool(np.mean(lost) > config.alternation_fraction),
             "dv_fundamental_pp_mv": float(np.mean([fundamental_pp(time, x, f) for x in dv])),
+            "phase_drift_cycles": pd, "amp_drift_frac": ad,
+            "drift_flag": bool(np.isfinite(pd) and pd > config.drift_limit),
         })
     neurons = voltage[model.CLASSES <= 7]
     if (np.isfinite(f) and f >= config.f_min_hz and not out["too_few_cycles"]
