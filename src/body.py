@@ -45,8 +45,9 @@ def curvature(dv, ends="held", amp=AMP, n=N_ROD):
 
 
 def body_test(t_ms, V, command, ends="held", K=10.0, amp=AMP, window_ms=20000.0, dv=None):
-    """dict(speed, straightness, traj (steps/10 x 3 x n), message).  ``dv`` (from ``dv_signal``) can be passed to reuse it."""
-    out = {"speed": np.nan, "straightness": np.nan, "traj": None, "message": ""}
+    """dict(speed, straightness, traj (steps/10 x 3 x n), kappa (n x steps), alpha_in (n x steps), message).
+    ``dv`` (from ``dv_signal``) can be passed to reuse it."""
+    out = {"speed": np.nan, "straightness": np.nan, "traj": None, "kappa": None, "alpha_in": None, "message": ""}
     try:
         from simple_worm.controls import ControlsNumpy
         from simple_worm.material_parameters import MaterialParametersFenics
@@ -58,16 +59,69 @@ def body_test(t_ms, V, command, ends="held", K=10.0, amp=AMP, window_ms=20000.0,
         alpha = curvature(dv_signal(t_ms, V, window_ms) if dv is None else dv, ends, amp)
         worm = Worm(N_ROD, DT_S)
         worm.initialise(MP=MaterialParametersFenics(K=K))
-        zn, zm, xs = np.zeros(N_ROD), np.zeros(N_ROD - 1), []
+        zn, zm, xs, ks = np.zeros(N_ROD), np.zeros(N_ROD - 1), [], []
         for k in range(alpha.shape[1]):
-            xs.append(worm.update_solution(ControlsNumpy(alpha=alpha[:, k], beta=zn, gamma=zm).to_fenics(worm)).to_numpy().x.copy())
+            frame = worm.update_solution(ControlsNumpy(alpha=alpha[:, k], beta=zn, gamma=zm).to_fenics(worm)).to_numpy()
+            xs.append(frame.x.copy())
+            ks.append(frame.alpha.copy())
         xs = np.array(xs)  # steps x 3 x n
         e = xs[0, :, 0] - xs[0, :, -1]
         e /= np.linalg.norm(e)  # rod node 0 (head) minus the last node: head-first travel is positive along it
         com = xs.mean(axis=2)
         disp = float((com[-1] - com[0]) @ e)
         path = float(np.sum(np.linalg.norm(np.diff(com, axis=0), axis=1)))
-        out.update(speed=SIGN[command] * disp / (window_ms / 1000.0), straightness=abs(disp) / path if path else np.nan, traj=xs[::10])
+        out.update(
+            speed=SIGN[command] * disp / (window_ms / 1000.0),
+            straightness=abs(disp) / path if path else np.nan,
+            traj=xs[::10],
+            kappa=np.array(ks, dtype=float).T,
+            alpha_in=alpha,
+        )
     except Exception as exc:  # noqa: BLE001
         out["message"] = f"body test failed ({type(exc).__name__}: {exc})"
     return out
+
+
+def plot_kymogram(alpha_in, kappa, path, title="", dt_s=DT_S, speed=None, straightness=None):
+    """Side-by-side kymogram of prescribed muscle curvature alpha(u, t) vs. realized rod curvature kappa(u, t).
+
+    Head u = 0 is at the top, tail u = 1 at the bottom, time (s) on the x-axis, symmetric RdBu_r colormap centered at 0.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    alpha_in = np.asarray(alpha_in, dtype=float)
+    kappa = np.asarray(kappa, dtype=float)
+    if alpha_in.ndim != 2 or kappa.ndim != 2:
+        raise ValueError("alpha_in and kappa must be 2D arrays of shape (n_rod, steps)")
+    t_s = alpha_in.shape[1] * float(dt_s)
+    finite_max = [float(np.nanmax(np.abs(a))) for a in (alpha_in, kappa) if np.isfinite(a).any()]
+    vmax = max(finite_max) if finite_max else 1.0
+    if not np.isfinite(vmax) or vmax <= 0.0:
+        vmax = 1.0
+
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.0), sharey=True, constrained_layout=True)
+    kw = dict(origin="upper", aspect="auto", extent=[0.0, t_s, 1.0, 0.0], cmap="RdBu_r", vmin=-vmax, vmax=vmax)
+    im = axes[0].imshow(alpha_in, **kw)
+    axes[0].set_title(r"Prescribed muscle curvature $\alpha(u, t)$", fontsize=10)
+    axes[0].set_xlabel("time (s)")
+    axes[0].set_ylabel("body position u (0 = head, 1 = tail)")
+    axes[1].imshow(kappa, **kw)
+    axes[1].set_title(r"Realized rod curvature $\kappa(u, t)$", fontsize=10)
+    axes[1].set_xlabel("time (s)")
+
+    cbar = fig.colorbar(im, ax=axes.ravel().tolist(), shrink=0.9, pad=0.02)
+    cbar.set_label(r"curvature ($L^{-1}$)")
+
+    parts = [title] if title else []
+    if speed is not None and np.isfinite(speed):
+        parts.append(f"speed = {speed:+.4f} L/s")
+    if straightness is not None and np.isfinite(straightness):
+        parts.append(f"straightness = {straightness:.3f}")
+    if parts:
+        fig.suptitle("  |  ".join(parts), fontsize=10)
+
+    fig.savefig(path, dpi=150)
+    plt.close(fig)

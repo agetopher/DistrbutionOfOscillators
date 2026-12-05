@@ -126,7 +126,11 @@ def analyze(params, config, tests, ends_list, workers, out, pool_factory=Process
                         if b and b["message"]:
                             msgs.append(f"{e}: {b['message']}")
                         if b and b["traj"] is not None:
-                            trajs[f"{j['label']}|{j['command']}|{e}|K{K:g}"] = b["traj"]
+                            key = f"{j['label']}|{j['command']}|{e}|K{K:g}"
+                            trajs[key] = b["traj"]
+                            if b.get("kappa") is not None:
+                                trajs[f"kappa|{key}"] = b["kappa"].astype(np.float32)
+                                trajs[f"alpha_in|{key}"] = b["alpha_in"].astype(np.float32)
                     row["body_skipped"] = ("" if dv is not None else "non_rest_ic" if not j["body"] else reason.replace("no_rhythm:", "")) if ends_list else "body_off"
                     row["body_message"] = "; ".join(msgs)
                     rows.append(row)
