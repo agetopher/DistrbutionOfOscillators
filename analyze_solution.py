@@ -11,6 +11,7 @@ Tests (each writes <test>.csv, <test>.png; trajectories in <test>_traj.npz):
   pacemaker  placement minus one class (that class loses its recovery variable), both commands, rest start
   drive      I_AVA and I_AVB each x 9 log-spaced factors 0.25..4 (its own command only), rest start
   viscosity  body only: K = 1.5 .. 10 (water .. agar), both commands, one network run per command
+  duration   one long run (default 90 s; --long-duration-ms) per (command, ic), evaluated on 3 analysis_ms windows + full post-transient; body on final window at rest
 Each of ablation / pacemaker also has an 'intact' reference row; drive's is the x1 point, viscosity's is K = 10.  The body runs only for a valid rhythm (no failure reason); otherwise its columns are NaN and body_skipped gives the reason. Body speed is directed (L/s, + = commanded direction).
 --body held,zero (or none) picks the end treatments.  Output files are never overwritten (the folder may exist: run tests one at a time).
 Stage 1 runs the network simulations in a process pool, stage 2 the body runs (about 50 s each); --workers default 6 (the body runs are ~50 s each).
@@ -34,15 +35,17 @@ import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 import body  # noqa: E402
+import metrics  # noqa: E402
 import model  # noqa: E402
 import score  # noqa: E402
 from metrics import ScoreConfig, config_from_dict  # noqa: E402
 
-TESTS = ("baseline", "ablation", "pacemaker", "drive", "viscosity")
+TESTS = ("baseline", "ablation", "pacemaker", "drive", "viscosity", "duration")
 CLASSES = model.ALL_CLASSES
 DRIVE_FACTORS = 0.25 * 16.0 ** (np.arange(9) / 8.0)  # 0.25 .. 4, log-spaced, 1.0 in the middle
 VISC_K = (1.5, 2.0, 3.0, 4.0, 5.0, 6.5, 8.0, 10.0)
 SHOW = ("p_placement", "p_I_AVA", "p_I_AVB")
+DEFAULT_LONG_DURATION_MS = 90000.0
 
 
 # ----------------------------------------------------------------------------- inputs
@@ -66,7 +69,7 @@ def build_jobs(test, params, config):
         test=test, label=label, params=p, command=c, ic=ic[0], seed=ic[1], body=body, Ks=Ks)
     R = dataclasses.replace
     jobs = []
-    if test == "baseline":
+    if test in ("baseline", "duration"):
         jobs = [job(f"{ic[0]}{ic[1] or ''}", params, c, ic, body=ic[0] == "rest") for c in model.COMMANDS for ic in score.default_ics(config.ensemble_k)]
     else:
         for c in model.COMMANDS:
@@ -82,6 +85,17 @@ def build_jobs(test, params, config):
     return jobs
 
 
+def duration_windows(config, long_duration_ms):
+    """Four (label, start_ms, end_ms) windows on one long simulation: early, mid, final (each analysis_ms) + full post-transient."""
+    T, W = float(long_duration_ms), float(config.analysis_ms)
+    t_start = float(config.duration_ms) - W
+    if not np.isfinite(T) or T < config.duration_ms:
+        raise ValueError(f"long_duration_ms={long_duration_ms} must be finite and >= config.duration_ms ({config.duration_ms})")
+    mid_start = 0.5 * (t_start + (T - W))
+    specs = [(t_start, t_start + W), (mid_start, mid_start + W), (T - W, T), (t_start, T)]
+    return [(f"{a / 1000.0:g}-{b / 1000.0:g}s", a, b) for a, b in specs]
+
+
 # ----------------------------------------------------------------------------- workers (module level: picklable)
 
 def run_network(args):
@@ -94,6 +108,34 @@ def run_network(args):
     return rec, Jc, reason, dv
 
 
+def run_duration_network(args):
+    job, config, long_duration_ms = args
+    long_cfg = dataclasses.replace(config, duration_ms=float(long_duration_ms))
+    base_rec, sol = score._run(job["params"], job["command"], job["ic"], job["seed"], long_cfg, embed_config=False, keep=True)
+    windows = duration_windows(config, long_duration_ms)
+    win_results = []
+    for w_label, w_start_ms, w_end_ms in windows:
+        rec_w = dict(base_rec)
+        if base_rec["status"] == "ok" and sol is not None:
+            i0 = int(np.searchsorted(sol.t, w_start_ms - 1e-6, side="left"))
+            i1 = int(np.searchsorted(sol.t, w_end_ms + 1e-6, side="right"))
+            m = metrics.run_metrics(sol.t[i0:i1] - sol.t[i0], sol.y[:model.N, i0:i1], config=config)
+            if sol.y.shape[0] > 2 * model.N:
+                m["kappa_pp_mv"] = float(np.mean(np.ptp(sol.y[2 * model.N:, i0:i1], axis=1)))
+            steps = np.asarray(m.pop("phase_steps_cycles"))
+            m.update({f"phase_step_{i + 1}": float(x) for i, x in enumerate(steps)})
+            for k in score.METRIC_COLUMNS:
+                if k in m:
+                    rec_w[k] = bool(m[k]) if k in score.FLAG_METRICS else (m[k] if k == "classification" else float(m[k]))
+        Jc, reason, _ = score.command_objective(rec_w, job["command"], config)
+        win_results.append((w_label, w_start_ms / 1000.0, w_end_ms / 1000.0, rec_w, Jc, reason))
+    final_reason = win_results[2][5]
+    dv = None
+    if job["body"] and sol is not None and base_rec["status"] == "ok" and not final_reason:
+        dv = body.dv_signal(sol.t, sol.y[:model.N], config.analysis_ms)
+    return win_results, dv
+
+
 def run_body(args):
     dv, command, ends, K, window_ms = args
     r = body.body_test(None, None, command, ends, K, window_ms=window_ms, dv=dv)
@@ -102,38 +144,81 @@ def run_body(args):
 
 # ----------------------------------------------------------------------------- driver
 
-def analyze(params, config, tests, ends_list, workers, out, pool_factory=ProcessPoolExecutor):
+def analyze(params, config, tests, ends_list, workers, out, pool_factory=ProcessPoolExecutor, long_duration_ms=None):
     """Run the tests; write CSV, figure and trajectories per test into ``out``.  Returns {test: list of row dicts}."""
     results = {}
     with pool_factory(max_workers=workers) as pool:
         for test in tests:
             t0 = time.perf_counter()
             jobs = build_jobs(test, params, config)
-            nets = list(pool.map(run_network, [(j, config) for j in jobs]))
-            tasks = [(k, K, e) for k, (j, n) in enumerate(zip(jobs, nets)) if n[3] is not None for K in j["Ks"] for e in ends_list]
-            bodies = list(pool.map(run_body, [(nets[k][3], jobs[k]["command"], e, K, config.analysis_ms) for k, K, e in tasks]))
-            res = {t: b for t, b in zip(tasks, bodies)}
             rows, trajs = [], {}
-            for k, (j, (rec, Jc, reason, dv)) in enumerate(zip(jobs, nets)):  # noqa: B007
-                for K in j["Ks"]:
-                    row = {"test": test, "label": j["label"], "command": j["command"], "ic": rec["ic"], "ic_seed": rec["ic_seed"],
-                           "K": K if j["body"] else np.nan, "p_ablate": j["params"].to_dict()["ablate"], **{c: rec.get(c) for c in SHOW}, "drive_clipped": rec["drive_clipped"], "status": rec["status"], "error": rec["error"],
-                           **{c: rec[c] for c in score.METRIC_COLUMNS}, "J_c": Jc, "failure": reason, "wall_time_s": rec["wall_time_s"]}
-                    msgs = []
-                    for e in ends_list:
-                        b = res.get((k, K, e))
-                        row[f"speed_{e}"], row[f"straight_{e}"] = (b["speed"], b["straightness"]) if b else (np.nan, np.nan)
-                        if b and b["message"]:
-                            msgs.append(f"{e}: {b['message']}")
-                        if b and b["traj"] is not None:
-                            key = f"{j['label']}|{j['command']}|{e}|K{K:g}"
-                            trajs[key] = b["traj"]
-                            if b.get("kappa") is not None:
-                                trajs[f"kappa|{key}"] = b["kappa"].astype(np.float32)
-                                trajs[f"alpha_in|{key}"] = b["alpha_in"].astype(np.float32)
-                    row["body_skipped"] = ("" if dv is not None else "non_rest_ic" if not j["body"] else reason.replace("no_rhythm:", "")) if ends_list else "body_off"
-                    row["body_message"] = "; ".join(msgs)
-                    rows.append(row)
+            if test == "duration":
+                long_ms = 3.0 * config.duration_ms if long_duration_ms is None else float(long_duration_ms)
+                nets = list(pool.map(run_duration_network, [(j, config, long_ms) for j in jobs]))
+                tasks = [(k, K, e) for k, (j, n) in enumerate(zip(jobs, nets)) if n[1] is not None for K in j["Ks"] for e in ends_list]
+                bodies = list(pool.map(run_body, [(nets[k][1], jobs[k]["command"], e, K, config.analysis_ms) for k, K, e in tasks]))
+                res = {t: b for t, b in zip(tasks, bodies)}
+                for k, (j, (win_results, dv)) in enumerate(zip(jobs, nets)):
+                    for w_idx, (w_label, w_start_s, w_end_s, rec, Jc, reason) in enumerate(win_results):
+                        is_final = w_idx == 2
+                        for K in j["Ks"]:
+                            row = {
+                                "test": test, "label": w_label, "window_label": w_label,
+                                "window_start_s": w_start_s, "window_end_s": w_end_s,
+                                "command": j["command"], "ic": rec["ic"], "ic_seed": rec["ic_seed"],
+                                "K": K if (j["body"] and is_final) else np.nan, "p_ablate": j["params"].to_dict()["ablate"],
+                                **{c: rec.get(c) for c in SHOW}, "drive_clipped": rec["drive_clipped"],
+                                "status": rec["status"], "error": rec["error"],
+                                **{c: rec[c] for c in score.METRIC_COLUMNS}, "J_c": Jc, "failure": reason,
+                                "wall_time_s": rec["wall_time_s"],
+                            }
+                            msgs = []
+                            for e in ends_list:
+                                b = res.get((k, K, e)) if is_final else None
+                                row[f"speed_{e}"], row[f"straight_{e}"] = (b["speed"], b["straightness"]) if b else (np.nan, np.nan)
+                                if b and b["message"]:
+                                    msgs.append(f"{e}: {b['message']}")
+                                if b and b["traj"] is not None:
+                                    key = f"{w_label}|{j['label']}|{j['command']}|{e}|K{K:g}"
+                                    trajs[key] = b["traj"]
+                                    if b.get("kappa") is not None:
+                                        trajs[f"kappa|{key}"] = b["kappa"].astype(np.float32)
+                                        trajs[f"alpha_in|{key}"] = b["alpha_in"].astype(np.float32)
+                            if not ends_list:
+                                row["body_skipped"] = "body_off"
+                            elif not j["body"]:
+                                row["body_skipped"] = "non_rest_ic"
+                            elif not is_final:
+                                row["body_skipped"] = "non_final_window"
+                            else:
+                                row["body_skipped"] = "" if dv is not None else reason.replace("no_rhythm:", "")
+                            row["body_message"] = "; ".join(msgs)
+                            rows.append(row)
+            else:
+                nets = list(pool.map(run_network, [(j, config) for j in jobs]))
+                tasks = [(k, K, e) for k, (j, n) in enumerate(zip(jobs, nets)) if n[3] is not None for K in j["Ks"] for e in ends_list]
+                bodies = list(pool.map(run_body, [(nets[k][3], jobs[k]["command"], e, K, config.analysis_ms) for k, K, e in tasks]))
+                res = {t: b for t, b in zip(tasks, bodies)}
+                for k, (j, (rec, Jc, reason, dv)) in enumerate(zip(jobs, nets)):  # noqa: B007
+                    for K in j["Ks"]:
+                        row = {"test": test, "label": j["label"], "command": j["command"], "ic": rec["ic"], "ic_seed": rec["ic_seed"],
+                               "K": K if j["body"] else np.nan, "p_ablate": j["params"].to_dict()["ablate"], **{c: rec.get(c) for c in SHOW}, "drive_clipped": rec["drive_clipped"], "status": rec["status"], "error": rec["error"],
+                               **{c: rec[c] for c in score.METRIC_COLUMNS}, "J_c": Jc, "failure": reason, "wall_time_s": rec["wall_time_s"]}
+                        msgs = []
+                        for e in ends_list:
+                            b = res.get((k, K, e))
+                            row[f"speed_{e}"], row[f"straight_{e}"] = (b["speed"], b["straightness"]) if b else (np.nan, np.nan)
+                            if b and b["message"]:
+                                msgs.append(f"{e}: {b['message']}")
+                            if b and b["traj"] is not None:
+                                key = f"{j['label']}|{j['command']}|{e}|K{K:g}"
+                                trajs[key] = b["traj"]
+                                if b.get("kappa") is not None:
+                                    trajs[f"kappa|{key}"] = b["kappa"].astype(np.float32)
+                                    trajs[f"alpha_in|{key}"] = b["alpha_in"].astype(np.float32)
+                        row["body_skipped"] = ("" if dv is not None else "non_rest_ic" if not j["body"] else reason.replace("no_rhythm:", "")) if ends_list else "body_off"
+                        row["body_message"] = "; ".join(msgs)
+                        rows.append(row)
             with open(out / f"{test}.csv", "w", newline="") as fh:
                 w = csv.DictWriter(fh, fieldnames=list(rows[0]))
                 w.writeheader()
@@ -153,6 +238,41 @@ def figure(rows, test, ends_list, path):
     import matplotlib.pyplot as plt
 
     num = lambda sub, k: np.array([np.nan if r[k] in (None, "") else float(r[k]) for r in sub])  # noqa: E731
+    if test == "duration":
+        panels = [
+            ("pa_cycles", "P/A (cycles)"),
+            ("frequency_hz", "frequency (Hz)"),
+            ("phase_drift_cycles", "phase drift (cycles)"),
+            ("amp_drift_frac", "amp drift (frac)"),
+            ("J_c", "J_c (symlog)"),
+        ]
+        labels = list(dict.fromkeys(r["window_label"] for r in rows))
+        fig, axes = plt.subplots(len(panels), 1, figsize=(max(6.5, 1.4 * len(labels) + 2.5), 2.1 * len(panels)), squeeze=False, sharex=True)
+        for ax, (col, title) in zip(axes[:, 0], panels):
+            for n, c in enumerate(model.COMMANDS):
+                offset = (n - 0.5) * 0.16
+                xs, means = [], []
+                for idx, lab in enumerate(labels):
+                    vals = num([r for r in rows if r["command"] == c and r["window_label"] == lab], col)
+                    fin = vals[np.isfinite(vals)]
+                    if fin.size:
+                        ax.scatter(np.full(fin.size, idx + offset), fin, s=22, alpha=0.55, color=f"C{n}")
+                        xs.append(idx + offset)
+                        means.append(float(fin.mean()))
+                ax.plot(xs, means, "s-", lw=1.5, ms=5, color=f"C{n}", label=c)
+            ax.set_ylabel(title, fontsize=8)
+            if col == "J_c":
+                ax.set_yscale("symlog", linthresh=1.0)
+        axes[-1, 0].set_xticks(range(len(labels)))
+        axes[-1, 0].set_xticklabels(labels)
+        axes[-1, 0].set_xlabel("analysis window")
+        axes[0, 0].legend(fontsize=8)
+        axes[0, 0].set_title("duration", fontsize=10, loc="left")
+        fig.tight_layout()
+        fig.savefig(path, dpi=120)
+        plt.close(fig)
+        return
+
     numeric = test in ("drive", "viscosity")
     panels = [("pa_cycles", "P/A (cycles)"), ("frequency_hz", "frequency (Hz)"), ("J_c", "J_c (symlog)")]
     panels += [(f"speed_{e}", f"body speed, ends {e} (L/s)") for e in ends_list] + [(f"straight_{e}", f"straightness, ends {e}") for e in ends_list]
@@ -196,6 +316,8 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--duration-ms", type=float, help="override the config duration (dry runs)")
     ap.add_argument("--analysis-ms", type=float, help="override the config analysis window (dry runs)")
+    ap.add_argument("--long-duration-ms", type=float, default=None,
+                    help="simulation duration for the 'duration' test (default 90000 ms, or 3x duration_ms for dry runs)")
     a = ap.parse_args(argv)
     tests = [t for t in a.tests.split(",") if t]
     ends_list = [e for e in a.body.split(",") if e and e != "none"]
@@ -214,6 +336,12 @@ def main(argv=None):
     config = config or ScoreConfig(ensemble_k=3)
     if a.duration_ms or a.analysis_ms:
         config = dataclasses.replace(config, duration_ms=a.duration_ms or config.duration_ms, analysis_ms=a.analysis_ms or config.analysis_ms)
+    long_duration_ms = a.long_duration_ms
+    if "duration" in tests:
+        if long_duration_ms is None:
+            long_duration_ms = 3.0 * config.duration_ms if a.duration_ms else DEFAULT_LONG_DURATION_MS
+        if not np.isfinite(long_duration_ms) or long_duration_ms < config.duration_ms:
+            sys.exit(f"error: --long-duration-ms ({long_duration_ms}) must be finite and >= config.duration_ms ({config.duration_ms})")
     out = Path(a.out)
     names = [f"{t}{x}" for t in tests for x in (".csv", ".png", "_traj.npz")] + [f"run_{'_'.join(tests)}.json"]
     if clash := [n for n in names if (out / n).exists()]:
@@ -222,6 +350,8 @@ def main(argv=None):
     t0 = time.perf_counter()
     info = {"args": vars(a), "point": desc, "J_DE": J_de, "params": params.to_dict(), "config": config.to_dict(), "config_hash": config.hash(),
             "git_commit": score.git_commit(), **score.environment()}
+    if long_duration_ms is not None:
+        info["long_duration_ms"] = long_duration_ms
     try:
         import simple_worm  # noqa: F401
 
@@ -229,7 +359,7 @@ def main(argv=None):
     except Exception as exc:  # noqa: BLE001
         info["simple_worm"] = f"unavailable ({type(exc).__name__}: {exc}); body results will be NaN"
         print("warning:", info["simple_worm"])
-    results = analyze(params, config, tests, ends_list, a.workers, out)
+    results = analyze(params, config, tests, ends_list, a.workers, out, long_duration_ms=long_duration_ms)
     if "baseline" in results:
         b = results["baseline"]
         info["J_baseline"] = float(sum(score.aggregate([r["J_c"] for r in b if r["command"] == c], config.ensemble_aggregate) for c in model.COMMANDS))
