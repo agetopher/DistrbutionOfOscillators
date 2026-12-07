@@ -1,31 +1,30 @@
 # State (2026-12-07)
 
 ## Current object
-Post-12/01 collaborator direction: Phase 1 (converging default-weight `×4` and `×10` runs) is done and `steady-state-metric` is merged into `testing`. Now in **Phase 2**: run 300-gen `×4` and `×10` DE experiments on Wulver using default weights + the new steady-state cost term (`configs/score_steady_state.json`, 30 s window in DE; 90 s `duration` + `simple-worm` body kymograms locally on finalists). Spatial heterogeneity remains on hold.
+Post-12/01 collaborator direction: Phase 1 (default-weight convergence) and Phase 2 (300-gen steady-state `×4` and `×10` comparison) are both complete. Steady-state scoring solved 90 s temporal stability and start-independence cleanly (`×10` hit a clockwork-steady `P/A = +1.46` forward wave), leaving **two clear next hurdles**: (1) sharp waveform harmonics (`|H2|/|H1| = 0.66, |H3|/|H1| = 0.48`) aliasing backwards across 6 segments in `simple-worm`, and (2) short steady AVA spans (`−0.15` to `−0.19`). Spatial heterogeneity still on hold.
 
 ## In flight
-- **Wulver Phase 2 (Chris submitting now, `docs/wulver_steady_state_commands.md`):** 300-gen `×4` (pop 20, `results/de_steady_x4_2026-12-07`, ~4.2 h) and `×10` (pop 40, `results/de_steady_x10_2026-12-07`, ~8 h) with `configs/score_steady_state.json`.
-- `testing` = `f811448` (`steady-state-metric` merged cleanly from `4d499f2`, 12/01–12/07 docs/decks committed at `c8992a2`) + today's close commit. Local only, not pushed.
-- Older worktrees still present (removable when convenient): `steady-state-metric` (merged), `analysis-pipeline` (merged), `core-rewrite`, `de-runner`, `meeting-followups`, `hpc` (prunable).
+- **Wulver Phase 2 (+300 gen resume, gen 300 → 600):** Chris extending `results/de_steady_x4_2026-12-07` (pop 20) and `results/de_steady_x10_2026-12-07` (pop 40) to gen 600.
+- `testing` = `de465d7` (`steady-state-metric` merged at `f811448`) + Phase 2 handoff commit. Local only, not pushed.
+- Older worktrees still present (removable): `steady-state-metric` (merged), `analysis-pipeline` (merged), `core-rewrite`, `de-runner`, `meeting-followups`, `hpc` (prunable).
 
 ## Last results (each with tested scope)
-- **Phase 1 converged (`results/phase1_converged_2026-12-07/`, Mac, 30 s + 90 s, 3 starts, K = 10 held/zero):**
-  - `×4 gen 900` (`de_2026-11-04`, pop 20, `J 1.042 → 0.746`, flat from ~gen 780): crawls `+0.059 / +0.052 L/s` (AVB held/zero) and `+0.065 / +0.059 L/s` (AVA) at `10–30 s`; at `70–90 s` AVB reaches **`+0.083 / +0.075 L/s`** (straightness `0.70 / 0.74`, fastest/straightest forward crawl yet). Caveat: AVA hits `unwrap_flag` on all 3 starts at `40–90 s` (already flagged in `10–30 s` by `drift_flag`).
-  - `×10 gen 731` (`de_box10_2026-11-06`, pop 40, converged `std/mean 0.0094`, `J 1.770 → 1.480`): trapped in slow-bursting basin (AVB 3 bursts/20 s, ~7.3 s period, FFT cheats via 3rd harmonic `0.41 Hz`, backs up `−0.018 / −0.025 L/s`, `phase_drift = NaN` → rejected by steady-state metric); AVA barely moves (`+0.006 L/s`), drifts `2.12` cycles over `10–90 s`, reverses at `70–90 s`.
-- **Merged `steady-state-metric` (`f811448`):** Hann-WLS `phase_drift_cycles` + `amp_drift_frac` + `drift_flag` (`0.5` cycles), `configs/score_steady_state.json`, legacy `evals.csv` resume protection, 90 s `duration` test in `analyze_solution.py`, realized rod curvature $\kappa(u,t)$ (`frame.alpha`, `r = +0.999`) + `scripts/body_kymograms.py`. Tests: `81 passed` (`DOO_SLOW=1` on branch), `42 passed` post-merge on `testing`.
-- **`simple-worm` body kymograms (`results/body_kymograms_2026-12-05/`, `results/phase1_converged_2026-12-07/kymograms_held/`):** realized rod curvature $\kappa(u,t)$ closely tracks prescribed $\alpha(u,t)$ at $K = 10$.
+- **Phase 2 steady-state DE (`results/phase2_steady_2026-12-07/`, Mac, 30 s + 90 s, 3 starts × 2 commands, K = 10 held/zero):**
+  - **`×10` steady gen 300** (`J = 0.731`, med `0.752`, `40/40` finite, broke out at gen ~155): **0/24 window failures over 90 s**. AVB hits every fictive worm target (`P/A +1.456`, `R² 0.999993`, `UI 0.0013`, `0.268 Hz`, `phase_drift 0.005` over 80 s), yet backs up (`−0.0365 / −0.0345 L/s`) because sharp pulses (`|H2|/|H1| = 0.66, |H3|/|H1| = 0.48`) alias backwards across 6 segments; **pure fundamental (`H1`) crawls straight forward (`+0.0270 L/s`, straightness `0.984`)**, 0.5 s low-pass stalls at `−0.0020`. AVA is clockwork-steady (`phase_drift 0.003` over 80 s) but short (`P/A −0.149`, speed `−0.006 L/s`).
+  - **`×4` steady gen 300** (`J = 1.503`, med `1.539`, `20/20` finite): **0/24 window failures over 90 s**. AVB (`P/A +0.548`, `0.563 Hz`) puts `+0.395` cycles in the final step (tail wags antiphase → `−0.012 L/s`); AVA short (`P/A −0.188`, `−0.004 L/s`).
+- **Phase 1 converged (`results/phase1_converged_2026-12-07/`):** `×4 gen 900` (`J = 0.746`) gave our fastest forward crawl (`+0.083 L/s` at `70–90 s`, straight `0.70`), but AVA breaks after 30 s (`unwrap_flag` on all 3 starts); `×10 gen 731` (`J = 1.480`) converged into a slow-bursting dead end that Phase 2's steady-state metric automatically rejected.
 
 ## Next (ordered)
-1. Chris rsyncs both Phase 2 runs (`de_steady_x4_2026-12-07`, `de_steady_x10_2026-12-07`) when done; verify `run.json` steady-state settings and plot convergence.
-2. Run `analyze_solution.py --tests baseline,duration --body held,zero` (30 s + 90 s) and `scripts/body_kymograms.py` on both Phase 2 bests.
-3. Compare `×4` vs `×10` steady-state solutions (crawling speed, straightness, 90 s stability, start robustness) against Phase 1 (`×4 gen 900`, `×10 gen 731`), then decide whether to extend the winner or adjust the score/model.
+1. Chris decides how to address the 6-segment harmonic aliasing (waveform/harmonic cost term in DE, biological muscle-activation low-pass filter in `body.py`, lower `P/A` band, or locomotion-in-the-loop DE).
+2. Decide whether to also check/fix why steady AVA stayed short (`−0.15` in `×10` steady) or extend `×10` steady past gen 300.
+3. Run the next targeted DE iteration on Wulver and validate finalists with 90 s `duration` + `simple-worm` kymograms.
 
 ## Decisions waiting for Chris
-1. Whether to clean up merged/old worktrees and older untracked files (`CLAUDE.md`, Oct notes, `docs/model/`, two archive scripts).
-2. After Phase 2: extend the better steady-state run, keep vs. adjust `stability_weight`/`drift_limit`, mean vs. worst over starts, 6-segment harmonic aliasing / span band, viscosity (absolute drag vs. K), rod time unit (assumed 1 s), muscle activation filter.
+1. **Harmonic aliasing fix (main decision):** (a) add a waveform/harmonic-distortion cost term to DE, (b) add a biological muscle calcium low-pass filter to `body.py` (open since 11/03), (c) lower the 6-segment `P/A` band (`< ~1.25`), or (d) move to locomotion-based DE (`simple-worm` on Wulver)?
+2. **AVA span:** extend `de_steady_x10_2026-12-07` (where `J_AVA = 0.634` is 87% of `J`) or test with the waveform fix first?
+3. **Housekeeping:** clean up merged/old worktrees; commit today's `HANDOFF.md`/`STATE.md` update when closing.
 
 ## Caveats to remember
-- Fictive J is not crawling quality; always body-test and run the 90 s `duration` check.
-- Rerunning pre-2026-12-05 rows with `score.rerun()` requires `force=True` due to new `METRIC_FIELDS`.
-- Known blind spots of the 30 s stability metric: global synchronous chirp and symmetric amplitude swelling (caught by the 90 s check and `cycle_cv`).
+- Steady-state scoring solved temporal drift completely, but a mathematically perfect fictive wave (`R² 0.99999, UI 0.0013, P/A +1.46`) still backs up in raw 6-segment `simple-worm` if the muscle pulse is sharp (`|H2|/|H1| = 0.66`).
+- Always check both 90 s `duration` stability and `simple-worm` body kymograms.
 - Chris prefers slow, plain-language walkthroughs with one clear figure at a time.
