@@ -1,41 +1,33 @@
-# State (2026-11-30)
+# State (2026-12-07)
 
 ## Current object
-Find circuit parameters that give a worm-like fictive rhythm and wave, then test what they do in the body (simple-worm) and how robust they are. Fictive DE on Wulver, body test and analysis pipeline locally. Locomotion-only DE deferred.
+Post-12/01 collaborator direction: Phase 1 (converging both default-weight DE runs) is complete. Next is **Phase 2**: merge `steady-state-metric` into `testing`, sync to Wulver, and run 300-gen `×4` and `×10` DE experiments with default weights + the new steady-state cost term (`configs/score_steady_state.json`, 30 s window in DE; 90 s `duration` + `simple-worm` kymogram checks on finalists). Spatial heterogeneity remains on hold.
 
 ## In flight
-- **Wulver, submitted 11/30 night by Chris (job ids not recorded):** even-weight fictive DE, weights (1,1,1,1,1), `configs/score_even_weights.json`, 500 generations each, seed 0.
-  - ×4 box, pop 20: `results/de_even_x4_2026-11-30` (~7 h).
-  - ×10 box, pop 40: `results/de_even_x10_2026-11-30` (~13–14 h; may need a resume, `docs/wulver_commands.md` §4).
-  - Wulver keeps its current code until both finish; do not copy `testing` there meanwhile.
-- `testing` = 8cff2d5 (`analysis-pipeline` fast-forwarded in, Chris OK) + today's close commit. Not pushed.
-- Branch worktrees still present: `analysis-pipeline` (merged, removable), `hpc`, `core-rewrite`, `meeting-followups`, `de-runner`.
+- No Wulver jobs running; Phase 1 resumes finished and synced (`results/de_2026-11-04` gen 900; `results/de_box10_2026-11-06` gen 731).
+- `steady-state-metric` @ `4d499f2` (from `testing` `8c0f22a`, reviewed & tested: `DOO_SLOW=1 pytest` 81 passed; awaiting Chris's OK to merge into `testing` and sync to Wulver for Phase 2).
+- `testing` = `8c0f22a` (not pushed). Uncommitted on `testing`: 12/01–12/07 `docs/HANDOFF.md`, `docs/STATE.md`, `docs/briefs/2026-12-05_steady_state_and_body_kymograms.md`, `docs/wulver_steady_state_commands.md`, `docs/analysis/2026-12-01_gen100_indepth/`, 11/10 & 12/01 decks.
+- Older worktrees still present: `analysis-pipeline` (merged), `core-rewrite`, `de-runner`, `meeting-followups`, `hpc` (prunable), plus `steady-state-metric`.
 
 ## Last results (each with tested scope)
-- Earlier DE bests (default weights 1,1,0.5,0.5,5): ×4 gen 300 J 1.042 (final), ×4 gen 100 J 1.324, ×10 gen 200 J 1.770 (final, bursts ~every 9.5 s, does not crawl). A lower fictive J did not give a better crawler (×4 final 3× slower than gen 100).
-- Even-weight rescore of all earlier candidates: overall rank kept (Spearman 0.98 / 0.985), leaders change, none crawls better.
-- Viscosity (body only, K 10 agar → 1.5 water): speed falls steadily, 15–30× slower in water; ranking of presented points mostly holds.
-- Analysis pipeline on ×4 gen 100 (rest start, ends held, rhythm guard on): forward crawl breaks under every class ablation and every AVB drive step other than ×1; −DB pacemaker crawls faster (0.115 vs 0.076 L/s). One point only. Output `results/analysis_pipeline_2026-11-30/gen100_x4_guarded/`.
-- Deck `docs/meetings/2026-11-10_hpc_update.pptx` (17 slides) and detail page (artifact 1kcAaT1LmhUCyjnEjraJiW; lacks kymograms, equations, weights check).
+- **Phase 1 converged (`results/phase1_converged_2026-12-07/`, Mac, 30 s + 90 s, 3 starts, K = 10 held/zero):**
+  - `×4 gen 900` (`de_2026-11-04`, pop 20, `J 1.042 → 0.746`, flat from ~gen 780): crawls `+0.059 / +0.052 L/s` (AVB held/zero) and `+0.065 / +0.059 L/s` (AVA) at `10–30 s`; at `70–90 s` AVB improves to **`+0.083 / +0.075 L/s`** (straightness `0.70 / 0.74`, our best forward crawl yet). Caveat: AVA drifts into `unwrap_flag` on all 3 starts at `40–90 s` (and all 3 already fail `drift_flag` at `10–30 s`); `AVB rand2` hits `unwrap_flag` at `10–30 s` on Mac.
+  - `×10 gen 731` (`de_box10_2026-11-06`, pop 40, converged `std/mean 0.0094`, `J 1.770 → 1.480`): trapped in slow-bursting dead end (AVB 3 bursts/20 s, ~7.3 s period, FFT cheats via 3rd harmonic `0.41 Hz`, backs up `−0.018 / −0.025 L/s`, `phase_drift = NaN` → rejected by steady-state metric); AVA barely moves (`+0.006 L/s`), drifts (`2.12` cycles over `10–90 s`), reverses at `70–90 s`.
+- Steady-state metric (`steady-state-metric` @ `4d499f2`, 81/81 tests): Hann-WLS `phase_drift_cycles` + `amp_drift_frac` + `drift_flag` (`0.5` cycles) separates locked waves (canonical AVB `0.028 / 0.003`) from drifting/bursting ones (`×4 gen 300`, `×4 gen 900 AVA`, `×10 gen 731`, `even ×10 gen 500`).
+- `simple-worm` body kymograms (`results/body_kymograms_2026-12-05/`, `results/phase1_converged_2026-12-07/kymograms_held/`): realized rod curvature $\kappa(u,t)$ closely tracks prescribed $\alpha(u,t)$ at $K = 10$.
 
 ## Next (ordered)
-1. Chris rsyncs both even-weight runs (`docs/wulver_commands.md` §5); check `run.json` weights.
-2. Convergence; body test the new bests (ends held B and zero C).
-3. `analyze_solution.py --point <run>/gen_XXXX.npz:0` on each new best (all five tests).
-4. Then discuss locomotion-only DE (needs FEniCS on Wulver: check `module avail apptainer`/`singularity`; Chris picks locomotion score terms; B and C as parallel runs).
+1. Chris approves merging `steady-state-metric` (`4d499f2`) into `testing` (and committing 12/01–12/07 docs if desired).
+2. Sync `testing` to Wulver and submit Phase 2: 300-gen `×4` and `×10` DE runs with `configs/score_steady_state.json` (`docs/wulver_steady_state_commands.md` §Phase 2).
+3. Sync Phase 2 results back; evaluate top candidates with 90 s `duration` check and `simple-worm` body kymograms.
 
 ## Decisions waiting for Chris
-1. ×10 final frequency: score says 0.21 Hz, bursts every ~9.5 s (harmonic?).
-2. Viscosity: vary only the drag ratio K, or also absolute drag?
-3. Rod time unit (assumed 1 s; Ranner 2020).
-4. Haspel Fig. 7 muscle order; fixed curvature vs fixed shape; muscle activation model.
-5. Can a head-first wave back up (even-weight ×4 leader, gen 116 point)?
-6. Locomotion score terms; ends held vs zero (collaborator wanted head at zero).
-7. Older untracked files (root `CLAUDE.md`, Oct meeting notes, `docs/model/`, two archive scripts): commit or leave.
+1. Merge `steady-state-metric` (`4d499f2`) into `testing` now so we can sync and launch Phase 2?
+2. Commit the uncommitted 12/01–12/07 docs/analysis/decks (and older untracked files) on `testing`?
+3. Still open for later rounds: mean vs. worst over starts, 6-segment harmonic aliasing / span band, viscosity (absolute drag vs. K), rod time unit (assumed 1 s), muscle activation filter.
 
 ## Caveats to remember
-- Fictive J is not crawling quality; always body-test.
-- Body speed on non-rhythmic runs is an artefact; the guard skips them (`body_skipped`).
-- AVA is IC-, window- and rounding-sensitive; treat single AVA numbers as one draw.
-- Weights (1,1,0.5,0.5,5) had no recorded rationale; new runs use even weights.
-- Chris prefers slow, plain-language walkthroughs with one figure.
+- Fictive J is not crawling quality; always body-test and run the 90 s `duration` check.
+- Wider `×10` box without steady-state scoring got trapped in a slow-bursting harmonic cheat (`J 1.48` vs `×4`'s `0.75`); watch whether steady-state scoring + `×10` avoids that basin in Phase 2.
+- Rerunning pre-2026-12-05 rows with `score.rerun()` requires `force=True` due to new `METRIC_FIELDS`.
+- Chris prefers slow, plain-language walkthroughs with one clear figure at a time.

@@ -409,41 +409,111 @@ kymoSlide("Backward (AVA): the cleanest wave is the fastest", "kymo_paths_AVA.pn
   "×10 point: clean tail-to-head stripes, 0.098 L/s, straightest path, despite the worst cost. The ×4 points: muscles within a segment disagree (blocky rows) and crawl slower. ×10 final: fast 0.80 Hz rhythm, 0.015 L/s, the body writhes in place.",
   "Mean dorsal minus ventral is small, at most about 3 mV against swings of 10 to 18 mV, so a steady bend offset is unlikely to explain the turning; not tested in the rod.");
 
+// 7b. One solution in depth: x4 gen 100 (results/gen100_indepth_2026-12-01, results/movies_2026-12-01; copies in indepth/)
+pres.addSection({ title: "In depth" });
+const IN = (f) => path.join(HERE, "indepth", f);
+const fit = (sl, f, px, x, y, w, h, alt, name) => { // contain px = [width, height] in the box, centred
+  const r = Math.min(w / px[0], h / px[1]), iw = px[0] * r, ih = px[1] * r;
+  sl.addImage({ path: IN(f), x: x + (w - iw) / 2, y: y + (h - ih) / 2, w: iw, h: ih, altText: alt, objectName: name });
+};
+const textCard = (sl, x, y, w, h, head, body, name) => {
+  card(sl, x, y, w, h, name);
+  T(sl, [{ text: head, options: { bold: true, color: C.text2, breakLine: true } }, { text: body }], { x: x + 0.25, y: y + 0.2, w: w - 0.5, h: h - 0.35, fontSize: 14, margin: 0 });
+};
+s = pres.addSlide({ masterName: "DARK", sectionTitle: "In depth" });
+s.addText("One solution in depth", { placeholder: "title" });
+s.addText("The ×4 gen-100 point: our best crawler (+0.076 L/s forward, +0.079 L/s backward)", { placeholder: "body" });
+
+s = pres.addSlide({ masterName: "LIGHT", sectionTitle: "In depth" });
+s.addText("Each command recruits its own motor neurons", { placeholder: "title" });
+fit(s, "portrait_heatmap.png", [1499, 1099], M, 1.3, 7.6, 5.6, "Voltage of all 102 cells over 20 s under each command", "portrait figure");
+card(s, 8.55, 1.6, 4.18, 5.1, "figure commentary");
+T(s, [
+  { text: "How to read it", options: { bold: true, color: C.text2, breakLine: true } },
+  { text: "Every cell's voltage over the 20 s scored window, rest start. Rows grouped by class, head to tail within each class; yellow = above threshold.", options: { breakLine: true } },
+  { text: " ", options: { breakLine: true } },
+  { text: "What stands out", options: { bold: true, color: C.text2, breakLine: true } },
+  { text: "Forward: AS, DA, DB, DD, VD and VB fire; VA stays below threshold. Backward: AS, DA, DD and VA fire; VB is silent and DB fires only in the head. In each segment the dorsal group fires, then the ventral group half a cycle later. The same cells are active from all 21 starting states." },
+], { x: 8.8, y: 1.85, w: 3.7, h: 4.7, fontSize: 14, margin: 0 });
+s.addNotes("Network only (no body). Muscles swing 5-10 mV, so they look flat; their dorsal-minus-ventral difference drives the body.");
+
+s = pres.addSlide({ masterName: "LIGHT", sectionTitle: "In depth" });
+s.addText("Forward runs sometimes slip out of lock", { placeholder: "title" });
+fit(s, "starts.png", [1355, 602], M, 1.25, W - 2 * M, 3.75, "Wave span against frequency for 21 starting states per command, coloured by body speed", "starts figure");
+textCard(s, M, 5.15, 5.95, 1.7, "21 starting states per command",
+  "Forward: 12 head-first (crawl 0 to +0.07 L/s), 4 apparently tail-first (back up about 0.02 L/s), 2 with no wave, 3 flagged. Backward: all 20 valid starts tail-first, mostly +0.06 to +0.09 L/s.", "starts card 1");
+textCard(s, M + 6.17, 5.15, 5.95, 1.7, "The forward \"tail-first\" runs are segments slipping",
+  "Middle and tail segments run faster and gain 1–2 cycles on the head in 20 s; the score reads that as a backward wave because it has no locking check yet. Rest is stable: three tiny nudges give the same result.", "starts card 2");
+s.addNotes("Network for the span and frequency; body (simple-worm, agar, ends held) for the colour, one body run per start.");
+
+s = pres.addSlide({ masterName: "LIGHT", sectionTitle: "In depth" });
+s.addText("The wave comes from two diagonal gap junctions", { placeholder: "title" });
+fit(s, "wave_simple.png", [2185, 911], M, 1.2, W - 2 * M, 4.95, "Links between neighbouring segments and the effect of cutting them on the wave", "wave source figure");
+T(s, [
+  { text: "Rhythm: ", options: { bold: true, color: C.accent1 } },
+  { text: "cut every link between segments and each segment still oscillates on its own (0.40–0.45 Hz), with any one class removed too.  " },
+  { text: "Wave: ", options: { bold: true, color: C.accent1 } },
+  { text: "backward uses the diagonal gap junctions alone; forward also needs the head-to-tail chemical excitation to keep the segments locked." },
+], { x: M, y: 6.25, w: W - 2 * M, h: 0.7, fontSize: 14, margin: 0 });
+s.addNotes("Network only for the spans; body speed at the rest start. The six segments are identical; links between segments join neighbours only. Without gap junctions between segments, the chemical links alone give a locked tail-first forward wave (-0.066 L/s).");
+
+s = pres.addSlide({ masterName: "LIGHT", sectionTitle: "In depth" });
+s.addText("Forward crawling sits on a knife-edge; backward is sturdy", { placeholder: "title" });
+fit(s, "sensitivity_simple.png", [2133, 746], M, 1.25, W - 2 * M, 4.3, "Body speed when each parameter is changed by -50 to +50 percent", "sensitivity figure");
+textCard(s, M, 5.7, 3.9, 1.2, "Forward", "±10% of excitation, forward drive or recovery strength makes it back up.", "sensitivity card 1");
+textCard(s, M + 4.1, 5.7, 3.9, 1.2, "Backward", "Survives ±10% of every parameter; most hold at ±25%.", "sensitivity card 2");
+textCard(s, M + 8.2, 5.7, 3.93, 1.2, "A lead", "Weaker gap junctions between segments, or slower recovery, keep forward crawling from 5 of 6 starts.", "sensitivity card 3");
+s.addNotes("One parameter at a time, all others at the solution; rest start. Body speed in the commanded direction. Grey = the run failed a fictive check.");
+
+s = pres.addSlide({ masterName: "LIGHT", sectionTitle: "In depth" });
+s.addText("The body, driven by this solution", { placeholder: "title" });
+const b64 = (f) => "data:image/png;base64," + fs.readFileSync(IN(f)).toString("base64");
+[["AVB", "Forward (AVB): about 1.5 body lengths head-first in 20 s (+0.076 L/s); the bending sits mostly near the tail", 1050 / 608],
+ ["AVA", "Backward (AVA): tail-first, +0.079 L/s", 1050 / 680]].forEach(([c, cap, ar], i) => {
+  const x = M + i * 6.17, w = 5.95, h = w / ar;
+  s.addMedia({ type: "video", path: IN(`gen100_${c}_rest.mp4`), cover: b64(`cover_${c}.png`), x, y: 1.4 + (3.9 - h) / 2, w, h, objectName: `${c} body movie` });
+  T(s, cap, { x, y: 5.45, w, h: 0.8, fontSize: 14, margin: 0 });
+});
+T(s, "simple-worm rod, agar drag (K = 10), ends held, rest start, real time. Red dot = head; blue = centre-of-mass path.", { x: M, y: 6.4, w: W - 2 * M, h: 0.4, fontSize: 12, color: C.accent4, margin: 0 });
+s.addNotes("Body time unit assumed 1 s. Muscle activation is the raw dorsal-minus-ventral voltage, scaled to a fixed peak curvature.");
+
 // 8. Decisions
 pres.addSection({ title: "Next" });
 s = pres.addSlide({ masterName: "LIGHT", sectionTitle: "Next" });
-s.addText("Decisions for the next round", { placeholder: "title" });
+s.addText("What this says about our approach", { placeholder: "title" });
 const dec = [
-  ["Put locomotion into selection", "Add directed speed to J, or screen the top of each generation with the body test (about 1 min each)"],
-  ["Diagnose the 3× speed gap", "What differs between the ×4 gen-100 and final points: wave shape, amplitude profile, mean dorsal–ventral offset"],
-  ["Widen G_syni", "The ×4 best is pressing on its upper limit"],
-  ["Stop the ×10 search", "Slow gains, toward regimes that do not crawl"],
+  ["Score ≠ crawling", "Better fictive scores did not give better crawling; the newest best score backs up in the body"],
+  ["The score cannot see locking", "Segments slipping apart can read as a wave in the wrong direction"],
+  ["Waveform matters to the body", "With six segments, a lopsided muscle signal at a worm-like span pushes the body the wrong way"],
+  ["One solution so far", "Everything in depth rests on one point; the span target may not translate directly to six segments"],
 ];
 dec.forEach(([h, d], i) => {
   const x = M + (i % 2) * 6.17, y = 1.7 + Math.floor(i / 2) * 2.5, w = 5.87;
-  card(s, x, y, w, 2.2, `decision card ${i + 1}`);
-  dot(s, x + 0.3, y + 0.3, i + 1, C.accent2, `decision marker ${i + 1}`);
+  card(s, x, y, w, 2.2, `approach card ${i + 1}`);
+  dot(s, x + 0.3, y + 0.3, i + 1, C.accent2, `approach marker ${i + 1}`);
   T(s, h, { x: x + 1.0, y: y + 0.3, w: w - 1.3, h: 0.5, fontSize: 18, bold: true, color: C.text2, margin: 0, valign: "middle" });
   T(s, d, { x: x + 1.0, y: y + 0.9, w: w - 1.3, h: 1.1, fontSize: 15, margin: 0 });
 });
-s.addNotes("These are open; nothing has been decided yet.");
+s.addNotes("These are the reasons for a reassessment rather than another search round.");
 
 // 9. Caveats
 s = pres.addSlide({ masterName: "LIGHT", sectionTitle: "Next" });
-s.addText("What these results do not show yet", { placeholder: "title" });
+s.addText("Options for going forward: your input", { placeholder: "title" });
 const cav = [
-  ["One start per body test", "The 3× gap needs checking on the other starting states"],
-  ["Assumed time unit", "Speeds assume one rod time unit = 1 s; Ranner 2020 not yet checked"],
-  ["Open-loop body", "No proprioceptive feedback; muscle activation is the raw voltage difference"],
-  ["Muscle order within a unit", "Index order assumed; Haspel & O'Donovan Fig. 7 not yet checked"],
+  ["A. Fix the score, then search again", "Add a locking check and a waveform check"],
+  ["B. Put the body in the loop", "Search on crawling directly; ends held, or head at zero?"],
+  ["C. Search around the good solution", "Weaker gap junctions between segments, slower recovery"],
+  ["D. A standard battery of tests", "Run on every solution we find: which tests belong in it?"],
+  ["E. Model questions", "Is the worm's span band right for six segments? Proprioception? Muscle activation?"],
+  ["Which order?", "And any data or constraints we should use"],
 ];
 cav.forEach(([h, d], i) => {
-  const x = M + (i % 2) * 6.17, y = 1.9 + Math.floor(i / 2) * 2.2;
-  dot(s, x, y + 0.05, i + 1, C.accent4, `caveat marker ${i + 1}`);
-  T(s, h, { x: x + 0.8, y, w: 5.0, h: 0.45, fontSize: 18, bold: true, color: C.text2, margin: 0 });
-  T(s, d, { x: x + 0.8, y: y + 0.55, w: 5.0, h: 1.0, fontSize: 15, margin: 0 });
+  const x = M + (i % 2) * 6.17, y = 1.55 + Math.floor(i / 2) * 1.75;
+  dot(s, x, y + 0.05, String.fromCharCode(65 + i).replace("F", "?"), i < 5 ? C.accent1 : C.accent2, `option marker ${i + 1}`);
+  T(s, h, { x: x + 0.8, y, w: 5.1, h: 0.45, fontSize: 18, bold: true, color: C.text2, margin: 0 });
+  T(s, d, { x: x + 0.8, y: y + 0.5, w: 5.1, h: 0.9, fontSize: 15, margin: 0 });
 });
-s.addNotes("Fictive costs use 3 starts each; body speeds use one.");
+s.addNotes("Open discussion. Nothing here is decided.");
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
