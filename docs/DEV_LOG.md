@@ -213,3 +213,23 @@ Checks: default `System.rhs` / `jac` bit-identical to 4d98870 (2 commands x 3 op
 Body acceptance (x4 gen 100, rest, held, K 10): AVB +0.0761, AVA +0.0787 L/s (~50 s per body run, 400 steps).
 Run: results/analysis_pipeline_2026-11-30/gen100_x4 (separate invocations, wall 97 + 378 + 204 + 204 + 193 s). Baseline J 1.3230 (DE 1.324).
 Open: the body input is rescaled to peak 6.3 whatever its amplitude, so a silent network gives a body speed of no meaning (drive AVB x0.354 zero-ends: -6.25e-05 L/s); no pandas in the env, CSVs via `csv`.
+
+## 2026-12-05 — Steady-state metric, long-duration check, and body kymograms (branch `steady-state-metric`, from testing 8c0f22a)
+Brief: `docs/briefs/2026-12-05_steady_state_and_body_kymograms.md`.
+Built:
+- `src/metrics.py`, `src/score.py`, `configs/score_steady_state.json`: added `phase_drift_cycles` (sliding Hann-window relative phase ptp vs. seg 0), `amp_drift_frac` (first- vs. second-half fundamental p-p drift), and `drift_flag`; added backwards-compatible `ScoreConfig` stability fields (default `stability_weight=0.0`, `enforce_drift_flag=False` preserves 5-term scoring and old `run.json` loading; `metric_hash`/`objective_hash` updated accordingly); added `stability` term and optional `drift_flag` failure guard.
+- `src/body.py`, `analyze_solution.py`, `scripts/body_kymograms.py`: captured realized rod curvature `kappa` (`frame.alpha`) and `alpha_in` in `body.body_test()`, added `body.plot_kymogram()`, saved float32 `kappa`/`alpha_in` in `<test>_traj.npz`, and added `scripts/body_kymograms.py` CLI (never overwrites).
+- `analyze_solution.py`: added `duration` test (`--long-duration-ms`, default 90 s or 3x `--duration-ms` for dry runs) evaluating 3 `analysis_ms` windows + full post-transient window from one simulation per `(command, ic)`, guarded body test on the final window (rest IC), and `duration.png`.
+Checks:
+- Fast suite (`python -m pytest -q`): 74 passed, 2 skipped (added `tests/test_stability.py`, expanded `tests/test_body.py` and `tests/test_analyze.py`, updated `tests/test_equivalence.py` to compare `set(a) & set(b)` while asserting `set(b) - set(a)` is the 3 new stability keys since archived `a` includes the dropped `dv_phase_per_segment`).
+- Slow reference suite (`DOO_SLOW=1 python -m pytest -q tests/test_reference.py`): 3 passed.
+- Canonical AVB control: 30 s / 20 s analysis `pa=-0.253294`, `phase_drift_cycles=0.027848`, `amp_drift_frac=0.002722`, `drift_flag=False`; 30 s / 15 s canonical `pa=-0.255737`, `phase_drift_cycles=0.005393`, `amp_drift_frac=0.001092`, `drift_flag=False`.
+- Real `simple-worm` 0.5 s smoke check confirmed `kappa` and `alpha_in` shape `(95, 10)`, finite, `message=""`.
+Review fix (same day):
+- `run_de.py`: `Runner.__init__` now preserves the existing `evals.csv` header on `--resume` so appending to pre-existing 71-column runs never shifts columns (regression test in `tests/test_de.py`).
+- `src/metrics.py`: switched `phase_drift` and `amp_drift` to Hann-weighted 3-parameter linear least squares (`[1, cos, sin]`) to eliminate low-f DC/negative-frequency leakage (0.11 Hz steady wave `detrend="none"` drops from ~0.152 to 0.00012 cycles; `detrend="linear"` stays < 0.03), and split `amp_drift` at temporal midpoint `searchsorted(time, 0.5*(t0+t1))`. Canonical AVB under Hann-WLS: 30 s / 20 s `phase_drift_cycles=0.027781`, `amp_drift_frac=0.002863`; 30 s / 15 s `phase_drift_cycles=0.004991`, `amp_drift_frac=0.000899`.
+- `src/score.py`: `enforce_drift_flag=True` with `stability_weight=0.0` now rejects non-finite `phase_drift_cycles` as `undefined:phase_drift` (and missing `phase_drift_cycles` with `ValueError`); clarified `rerun()` mismatch message and updated module docstring.
+- `analyze_solution.py`: `duration_windows()` requires `long_duration_ms > config.duration_ms`; unified default to `3 * config.duration_ms` (`is not None` for overrides); `duration.csv` sets `label` to IC label while keeping `window_label` distinct; `duration.png` separates IC markers/offsets (`o` rest, `^` rand, `x` failed) with valid-IC mean for metrics and `ensemble_aggregate` for `J_c`.
+- `src/body.py`, `scripts/body_kymograms.py`: validated `plot_kymogram` shapes/non-empty/`dt_s > 0`; upfront validation + `PKG_CONFIG_PATH` warning before `out.mkdir()`; skip `body_test` on silent/latched unless `--force-body`, and include failure reason in title on failed rhythmic runs.
+- Tests: `DOO_SLOW=1 pytest -q` -> 81 passed (0 skipped, 0 failed).
+Open: `metric_hash` changes for new rows because `stability_window_ms`, `stability_step_ms`, and `drift_limit` enter `METRIC_FIELDS`; older rows still re-score under default `ScoreConfig()` and `rerun(..., force=True)`.

@@ -14,11 +14,13 @@ rerun(row, save_traces=None, config=None)
 
 objective(params, config=None, ics=None)
     J = sum over commands of the aggregate over the ensemble ICs (``config.ensemble_k``, aggregate ``ensemble_aggregate``) of
-        J_c = w1 d(P/A, B_c) + w2 mean|phi_DV - 0.5| + w3 d(f, freq_band) + w4 (1 - R^2) + w5 UI,
+        J_c = w1 d(P/A, B_c) + w2 mean|phi_DV - 0.5| + w3 d(f, freq_band) + w4 (1 - R^2) + w5 UI + w_stab stability,
+    where ``stability = min(phase_drift_cycles + amp_drift_frac, stability_cap)`` (0 when ``stability_weight == 0``) and
     d(x, [lo, hi]) = distance to the band (0 inside).  A command is *failed* if its status is not 'ok', it is not
-    'rhythm', too_few_cycles / alternation / harmonic / unwrap flag is set, or a term is not finite (a UI that the gate
-    closed is no term); a failed command contributes ``config.penalty``.  J is always finite.  With K > 1 and the 'mean'
-    aggregate a failed IC adds penalty / K, so read ``details[c]['failed']`` rather than comparing J with the penalty.
+    'rhythm', too_few_cycles / alternation / harmonic / unwrap flag is set, ``drift_flag`` is set (or ``phase_drift_cycles``
+    is non-finite) when ``enforce_drift_flag=True``, or a term is not finite (a UI that the gate closed is no term); a failed
+    command contributes ``config.penalty``.  J is always finite.  With K > 1 and the 'mean' aggregate a failed IC adds
+    penalty / K, so read ``details[c]['failed']`` rather than comparing J with the penalty.
 """
 
 import functools
@@ -39,14 +41,15 @@ from metrics import ScoreConfig, band_distance, config_from_dict, run_metrics
 from model import COMMANDS, Params, params_from_dict
 from simulate import simulate
 
-TERMS = ("pa", "dv_phase", "freq", "linearity", "ui")
+TERMS = ("pa", "dv_phase", "freq", "linearity", "ui", "stability")
 FLOAT_METRICS = (
     "frequency_hz", "side_frequency_hz", "pa_cycles", "linearity_r2",
     "phase_step_1", "phase_step_2", "phase_step_3", "phase_step_4", "phase_step_5",
     "mean_abs_dv_phase_dev", "dv_fundamental_pp_mv", "cycle_cv", "n_cycles", "kappa_pp_mv",
     "ui_raw", "frequency_segment", "alternation_lost_fraction",
+    "phase_drift_cycles", "amp_drift_frac",
 )
-FLAG_METRICS = ("unwrap_flag", "harmonic_flag", "too_few_cycles", "alternation_flag")
+FLAG_METRICS = ("unwrap_flag", "harmonic_flag", "too_few_cycles", "alternation_flag", "drift_flag")
 METRIC_COLUMNS = FLOAT_METRICS + ("classification",) + FLAG_METRICS
 PARAM_COLUMNS = tuple(f"p_{f.name}" for f in fields(Params) if f.name != "ablate")  # ablate stays out: DE/campaign CSV schema is fixed
 ENV_COLUMNS = ("numpy_version", "scipy_version", "blas", "platform", "cpu")
@@ -163,8 +166,8 @@ def rerun(row, save_traces=None, config=None, force=False):
         config = config_from_dict(json.loads(row["config_json"]))
     if not force and (not row.get("metric_hash") or config.metric_hash() != row["metric_hash"]):
         raise ValueError(f"row metric_hash {row.get('metric_hash') or '(none)'} does not match this config ({config.metric_hash()}): "
-                         "the row predates the core rewrite or used other metric settings; rerun it with the code at the "
-                         "pre-rewrite tag, or pass force=True to re-simulate anyway")
+                         "the row predates the core rewrite, uses an earlier metric schema, or used other metric settings; "
+                         "rerun it with the code at the pre-rewrite tag, or pass force=True to re-simulate anyway")
     if row.get("git_commit") and row["git_commit"] != git_commit():
         warnings.warn(f"row was produced at {row['git_commit']}, code is at {git_commit()}; results may differ")
     new, sol = _run(params_from_dict({k: v for k, v in row.items() if k.startswith('p_')}), row["command"], row["ic"], int(float(row["ic_seed"])), config,
@@ -238,8 +241,18 @@ def ui_term(rec, command, config):
     return min(ui, config.ui_cap) if np.isfinite(ui) else np.nan
 
 
+def stability_term(rec, config):
+    """Unweighted stability term: min(phase_drift_cycles + amp_drift_frac, stability_cap), or 0 when stability_weight == 0."""
+    if config.stability_weight == 0.0:
+        return 0.0
+    if "phase_drift_cycles" not in rec or "amp_drift_frac" not in rec:
+        raise ValueError("row has no stability columns (phase_drift_cycles, amp_drift_frac); it cannot be scored with stability_weight > 0")
+    pd, ad = as_float(rec.get("phase_drift_cycles")), as_float(rec.get("amp_drift_frac"))
+    return float(min(pd + ad, config.stability_cap)) if (np.isfinite(pd) and np.isfinite(ad)) else np.nan
+
+
 def command_terms(rec, command, config=None):
-    """The five J_c terms (unweighted) from a score row (flags/numbers may be CSV strings); NaN = undefined."""
+    """The six J_c terms (unweighted) from a score row (flags/numbers may be CSV strings); NaN = undefined."""
     config = ScoreConfig() if config is None else config
     pa, f = as_float(rec.get("pa_cycles")), as_float(rec.get("frequency_hz"))
     return {
@@ -248,10 +261,11 @@ def command_terms(rec, command, config=None):
         "freq": band_distance(f, config.freq_band) if np.isfinite(f) else np.nan,
         "linearity": 1.0 - as_float(rec.get("linearity_r2")),
         "ui": ui_term(rec, command, config),
+        "stability": stability_term(rec, config),
     }
 
 
-def failure_reason(rec, terms):
+def failure_reason(rec, terms, config=None):
     if rec.get("status") != "ok":
         return rec.get("status")
     if as_flag(rec.get("too_few_cycles")):
@@ -261,7 +275,15 @@ def failure_reason(rec, terms):
     for flag, reason in (("alternation_flag", "alternation_lost"), ("harmonic_flag", "harmonic_flag"), ("unwrap_flag", "unwrap_flag")):
         if as_flag(rec.get(flag)):
             return reason
+    if config is not None and config.enforce_drift_flag:
+        if "drift_flag" not in rec or "phase_drift_cycles" not in rec:
+            raise ValueError("row has no drift columns (drift_flag, phase_drift_cycles); it cannot be scored with enforce_drift_flag=True")
+        if as_flag(rec.get("drift_flag")):
+            return "drift_flag"
     bad = [k for k, v in terms.items() if not np.isfinite(v)]
+    if config is not None and config.enforce_drift_flag and config.stability_weight == 0.0:
+        if not np.isfinite(as_float(rec.get("phase_drift_cycles"))):
+            bad.append("phase_drift")
     return f"undefined:{'+'.join(bad)}" if bad else ""
 
 
@@ -270,10 +292,16 @@ def command_objective(rec, command, config=None):
     config = ScoreConfig() if config is None else config
     if "ui_raw" not in rec and config.ui_gate != "off":
         raise ValueError("row has no ui_raw column (it predates the core rewrite); it cannot be re-scored")
+    if config.stability_weight > 0.0 and ("phase_drift_cycles" not in rec or "amp_drift_frac" not in rec):
+        raise ValueError("row has no stability columns (phase_drift_cycles, amp_drift_frac); it cannot be scored with stability_weight > 0")
+    if config.enforce_drift_flag and ("drift_flag" not in rec or "phase_drift_cycles" not in rec):
+        raise ValueError("row has no drift columns (drift_flag, phase_drift_cycles); it cannot be scored with enforce_drift_flag=True")
     try:
         terms = command_terms(rec, command, config)
-        reason = failure_reason(rec, terms)
-        Jc = np.nan if reason else float(sum(w * terms[k] for w, k in zip(config.weights, TERMS)))
+        reason = failure_reason(rec, terms, config)
+        Jc = np.nan if reason else float(
+            sum(w * terms[k] for w, k in zip(config.weights, TERMS[:5])) + config.stability_weight * terms["stability"]
+        )
         if not reason and not np.isfinite(Jc):
             reason = "undefined:J"
     except Exception as exc:  # noqa: BLE001

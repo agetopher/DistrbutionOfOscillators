@@ -57,3 +57,32 @@ def test_gen_file_matches_scipy_population(tmp_path):
     assert np.allclose(z["population"], res.population, rtol=0, atol=1e-9)
     assert np.array_equal(z["energies"], res.population_energies)
     assert z["best_J"] == res.fun
+
+
+def test_resume_preserves_legacy_evals_header(tmp_path):
+    import csv
+
+    legacy_cols = [c for c in ["generation", "member", *run_de.NAMES, "J_c", "failed", *score.ROW_COLUMNS]
+                   if c not in ("phase_drift_cycles", "amp_drift_frac", "drift_flag")]
+    assert len(legacy_cols) == len(score.ROW_COLUMNS) + 11 - 3
+    evals = tmp_path / "evals.csv"
+    with open(evals, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=legacy_cols)
+        w.writeheader()
+        w.writerow({c: "legacy" if c == "classification" else "0" for c in legacy_cols})
+
+    cfg = ScoreConfig(duration_ms=3000.0, analysis_ms=2000.0, ensemble_k=1)
+    r = run_de.Runner(tmp_path, cfg, workers=1, generation=1)
+    r.evaluate(run_de.default_x()[None, :])
+    r.pool.shutdown()
+    r.fh.close()
+
+    with open(evals, newline="") as fh:
+        raw_rows = list(csv.reader(fh))
+    assert raw_rows[0] == legacy_cols and all(len(row) == len(legacy_cols) for row in raw_rows)
+    dicts = list(csv.DictReader(open(evals)))
+    assert len(dicts) == 3 and dicts[0]["classification"] == "legacy"
+    for row in dicts[1:]:
+        assert row["classification"] in ("rhythm", "latched", "silent")
+        assert row["unwrap_flag"] in ("True", "False")
+        assert row["status"] == "ok"
