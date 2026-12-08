@@ -4,7 +4,7 @@ const pptxgen = require("pptxgenjs");
 const JSZip = require("jszip");
 const { applyTheme } = require(process.argv[2]);
 const HERE = __dirname;
-const OUT = path.join(HERE, "..", "2026-12-01_reassessment.pptx");
+const OUT = path.join(HERE, "2026-12-01_reassessment.pptx");
 
 const THEME = {
   name: "DoO Agar", headFontFace: "Cambria", bodyFontFace: "Calibri",
@@ -43,7 +43,7 @@ const dot = (s, x, y, n, col, name) => {
   T(s, String(n), { x, y, w: 0.5, h: 0.5, fontSize: 16, bold: true, color: C.background1, align: "center", valign: "middle", margin: 0 });
 };
 
-const IN = (f) => path.join(HERE, "..", "2026-11-10_deck", "indepth", f);
+const IN = (f) => path.join(HERE, "..", "2026-11-10", "deck", "indepth", f);
 const fit = (sl, f, px, x, y, w, h, alt, name) => {
   const r = Math.min(w / px[0], h / px[1]), iw = px[0] * r, ih = px[1] * r;
   sl.addImage({ path: IN(f), x: x + (w - iw) / 2, y: y + (h - ih) / 2, w: iw, h: ih, altText: alt, objectName: name });
