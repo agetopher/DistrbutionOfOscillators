@@ -425,3 +425,57 @@ def test_resume_preserves_phase2_evals_header_without_ground_up_cols(tmp_path):
     raw = list(csv.reader(open(evals)))
     assert raw[0] == phase2_cols and all(len(row) == len(phase2_cols) for row in raw)
 
+
+
+def test_ui_gate_smooth_is_cliff_free_and_matches_exact_ui_above_floor():
+    cfg = ScoreConfig(ui_gate="smooth", ui_pa_floor=0.45, ui_tol=0.08, ui_cap=0.4)
+
+    # Above floor (|P/A| = 0.75 and -0.45 >= 0.45): equals exact ui_raw hinge for both AVB and AVA
+    steps_tail = [0.04, 0.04, 0.04, 0.23, 0.40]
+    rec_tail = {f"phase_step_{k+1}": s for k, s in enumerate(steps_tail)}
+    rec_tail.update(pa_cycles=sum(steps_tail), ui_raw=metrics.undulatory_index(steps_tail))
+    assert np.isclose(score.ui_term(rec_tail, "AVB", cfg), rec_tail["ui_raw"] - 0.08, atol=1e-12)
+
+    steps_ava = [-0.45 * f for f in (0.05, 0.05, 0.05, 0.30, 0.55)]
+    rec_ava = {f"phase_step_{k+1}": s for k, s in enumerate(steps_ava)}
+    rec_ava.update(pa_cycles=sum(steps_ava), ui_raw=metrics.undulatory_index(steps_ava))
+    assert np.isclose(score.ui_term(rec_ava, "AVA", cfg), rec_ava["ui_raw"] - 0.08, atol=1e-12)
+
+    # Continuous non-zero ui_term across the regime boundary |P/A| = +-0.45 (both signs)
+    rel = np.array([0.05, 0.05, 0.05, 0.30, 0.55])
+    for sgn, cmd in ((1.0, "AVB"), (-1.0, "AVA")):
+        vals = [score.ui_term({f"phase_step_{k+1}": float(sgn * pa * rel[k]) for k in range(5)}, cmd, cfg)
+                for pa in (0.449, 0.450, 0.451)]
+        assert vals[1] > 0.05  # strictly above hinge
+        assert abs(vals[1] - vals[0]) < 1e-3 and abs(vals[2] - vals[1]) < 1e-3
+
+    # Finite (not NaN) even when P/A == 0.0
+    steps_zero = [-0.30, 0.30, 0.0, 0.0, 0.0]
+    rec_zero = {f"phase_step_{k+1}": s for k, s in enumerate(steps_zero)}
+    expected = min(max(0.0, float(np.std(steps_zero)) / 0.45 - 0.08), 0.4)
+    assert np.isclose(score.ui_term(rec_zero, "AVB", cfg), expected, atol=1e-12)
+
+    # NaN phase step propagates to undefined:ui -> penalty through command_objective
+    rec_nan = {
+        "status": "ok", "classification": "rhythm", "pa_cycles": 0.6, "frequency_hz": 0.4,
+        "linearity_r2": 0.99, "mean_abs_dv_phase_dev": 0.02, "ui_raw": 0.05,
+        "phase_step_1": 0.15, "phase_step_2": np.nan, "phase_step_3": 0.15, "phase_step_4": 0.15, "phase_step_5": 0.15,
+    }
+    J_nan, reason_nan, _ = score.command_objective(rec_nan, "AVB", cfg)
+    assert J_nan == cfg.penalty and reason_nan == "undefined:ui"
+
+    # Validation & missing columns
+    with pytest.raises(ValueError, match="ui_pa_floor"):
+        ScoreConfig(ui_gate="smooth", ui_pa_floor=0.0)
+    with pytest.raises(ValueError, match="phase step columns"):
+        score.command_objective({"status": "ok"}, "AVB", cfg)
+
+    # Production smooth config loads, validates, preserves metric_hash, and updates objective_hash
+    raw = json.loads((Path(__file__).resolve().parents[1] / "configs/score_ground_up_smooth.json").read_text())
+    cfg_prod = metrics.config_from_dict(raw)
+    cfg_prev = metrics.config_from_dict(json.loads((Path(__file__).resolve().parents[1] / "configs/score_ground_up.json").read_text()))
+    assert cfg_prod.validate() == []
+    assert cfg_prod.to_dict() == raw
+    assert cfg_prod.metric_hash() == cfg_prev.metric_hash()
+    assert cfg_prod.objective_hash() != cfg_prev.objective_hash()
+    assert cfg_prod.ui_gate == "smooth" and cfg_prod.ui_pa_floor == 0.45

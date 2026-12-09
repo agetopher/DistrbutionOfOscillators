@@ -227,17 +227,27 @@ def as_flag(v):
 
 
 def ui_term(rec, command, config):
-    """The UI term of J (NaN = undefined, a failure).  Always <= ``ui_cap``.  Works from ``ui_raw`` and P/A, so a stored
-    row can be re-scored under any ``ui_gate``:
+    """The UI term of J (NaN = undefined, a failure).  Always <= ``ui_cap``.  Works from ``ui_raw`` and P/A (or
+    ``phase_step_1..5`` for ``'smooth'``), so a stored row can be re-scored under any ``ui_gate``:
       'in_band'      P/A inside the command's band: min(max(0, UI - ui_tol), cap); outside: 0 (no term)
       'abs_pa_floor' |P/A| >= ui_pa_floor: min(max(0, UI - ui_tol), cap); otherwise 0
       'always'       min(max(0, UI - ui_tol), cap) everywhere
       'max_outside'  inside the band min(max(0, UI - ui_tol), cap), outside the band exactly cap
+      'smooth'       cliff-free std(steps) / max(|sum(steps)|, ui_pa_floor), then hinge/cap (equals UI for |P/A| >= ui_pa_floor)
       'off'          0 (UI is recorded, not scored)
     """
     gate = config.ui_gate
     if gate == "off":
         return 0.0
+    if gate == "smooth":
+        missing = [c for c in STEP_COLUMNS if c not in rec]
+        if missing:
+            raise ValueError(f"row has no phase step columns ({', '.join(missing)}); it cannot be scored with ui_gate='smooth'")
+        steps = np.array([as_float(rec.get(c)) for c in STEP_COLUMNS], dtype=float)
+        if not np.all(np.isfinite(steps)):
+            return np.nan
+        ui_eff = float(np.std(steps)) / max(abs(float(steps.sum())), float(config.ui_pa_floor))
+        return float(min(max(0.0, ui_eff - config.ui_tol), config.ui_cap))
     ui = as_float(rec.get("ui_raw"))
     pa = as_float(rec.get("pa_cycles"))
     inside = bool(np.isfinite(pa) and band_distance(pa, config.pa_bands[command]) == 0.0)
@@ -350,8 +360,11 @@ def failure_reason(rec, terms, config=None):
 def command_objective(rec, command, config=None):
     """(contribution, failed_reason, terms) of one row: J_c, or ``config.penalty`` if failed.  Always finite."""
     config = ScoreConfig() if config is None else config
-    if "ui_raw" not in rec and config.ui_gate != "off":
+    if "ui_raw" not in rec and config.ui_gate not in ("off", "smooth"):
         raise ValueError("row has no ui_raw column (it predates the core rewrite); it cannot be re-scored")
+    if config.ui_gate == "smooth" and any(c not in rec for c in STEP_COLUMNS):
+        missing = [c for c in STEP_COLUMNS if c not in rec]
+        raise ValueError(f"row has no phase step columns ({', '.join(missing)}); it cannot be scored with ui_gate='smooth'")
     if config.stability_weight > 0.0 and ("phase_drift_cycles" not in rec or "amp_drift_frac" not in rec):
         raise ValueError("row has no stability columns (phase_drift_cycles, amp_drift_frac); it cannot be scored with stability_weight > 0")
     if config.enforce_drift_flag and ("drift_flag" not in rec or "phase_drift_cycles" not in rec):
