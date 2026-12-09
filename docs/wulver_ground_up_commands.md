@@ -71,3 +71,47 @@ PKG_CONFIG_PATH=~/miniconda3/envs/simple-worm-scripts/lib/pkgconfig \
   --point results/de_groundup_x10_2026-12-09/gen_0300.npz:0 \
   --out results/phase3_groundup_2026-12-09/kymograms_held
 ```
+
+---
+
+## Phase 3b: Cliff-Free Smooth UI (`configs/score_ground_up_smooth.json`, 2026-12-09)
+
+Fixes the discontinuous `ui_pa_floor = 0.20` cliff that pinned Phase 3 runs at `|P/A| = 0.199` by replacing `ui_gate = "abs_pa_floor"` with `ui_gate = "smooth"` (`std(steps) / max(|sum(steps)|, 0.45)`, matching exact `UI` across both target bands with zero discontinuity below `0.45`).
+
+### 1. On the Mac: sync updated `metrics.py`, `score.py`, and smooth config to Wulver
+
+```bash
+cd ~/Documents/NJIT/Research/DistributionOfOscillators/Code/DistrbutionOfOscillators
+rsync -av src/metrics.py src/score.py cba25@wulver.njit.edu:/project/diekman/cba25/doo/src/
+rsync -av configs/score_ground_up_smooth.json cba25@wulver.njit.edu:/project/diekman/cba25/doo/configs/
+```
+
+### 2. On Wulver: quick check, then submit both 300-gen Phase 3b runs
+
+```bash
+cd /project/diekman/cba25/doo && mkdir -p logs
+grep -E '"ui_gate"|"ui_pa_floor"' configs/score_ground_up_smooth.json
+```
+
+Submit **`×4`** (`pop 20`, `300 gens`, ~4–5 h on 40 cores):
+
+```bash
+sbatch --cpus-per-task=40 --mem-per-cpu=1000M --time=12:00:00 \
+  scripts/wulver_de.sh results/de_groundup_smooth_x4_2026-12-09 \
+  --config configs/score_ground_up_smooth.json --box 4 --pop 20 --maxiter 300 --tol 0
+```
+
+Submit **`×10`** (`pop 40`, `300 gens`, ~8–10 h on 40 cores):
+
+```bash
+sbatch --cpus-per-task=40 --mem-per-cpu=1000M --time=16:00:00 \
+  scripts/wulver_de.sh results/de_groundup_smooth_x10_2026-12-09 \
+  --config configs/score_ground_up_smooth.json --box 10 --pop 40 --maxiter 300 --tol 0
+```
+
+### 3. On the Mac: sync Phase 3b results back when done
+
+```bash
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x4_2026-12-09/ results/de_groundup_smooth_x4_2026-12-09/
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x10_2026-12-09/ results/de_groundup_smooth_x10_2026-12-09/
+```
