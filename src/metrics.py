@@ -376,11 +376,11 @@ def _hann_wls_phasors(time, traces, frequency_hz):
 
 def _hann_wls_harmonics(time, traces, frequency_hz):
     """Joint 7-column Hann-weighted linear least squares onto [1, cos/sin(w t), cos/sin(2 w t), cos/sin(3 w t)].
-    Returns per-trace (dc, h1, h2, h3) arrays of shape (n_traces,), or NaNs if time.size < 8 or f is invalid."""
+    Returns per-trace (dc, h1, h2, h3) arrays of shape (n_traces,), or NaNs if time.size < 9, rank < 7, or f is invalid."""
     t_s = np.asarray(time, dtype=float) / 1000.0
     Y = np.asarray(traces, dtype=float)
     n_tr = Y.shape[0]
-    if (t_s.size < 8 or not np.isfinite(frequency_hz) or frequency_hz <= 0
+    if (t_s.size < 9 or not np.isfinite(frequency_hz) or frequency_hz <= 0
             or not np.all(np.isfinite(t_s)) or not np.all(np.isfinite(Y))):
         nan = np.full(n_tr, np.nan)
         return nan, nan.copy(), nan.copy(), nan.copy()
@@ -392,7 +392,10 @@ def _hann_wls_harmonics(time, traces, frequency_hz):
         sw * np.cos(2.0 * w), sw * np.sin(2.0 * w),
         sw * np.cos(3.0 * w), sw * np.sin(3.0 * w),
     ])
-    coef, _, _, _ = np.linalg.lstsq(A, (sw[None, :] * Y).T, rcond=None)
+    coef, _, rank, _ = np.linalg.lstsq(A, (sw[None, :] * Y).T, rcond=None)
+    if rank < 7:
+        nan = np.full(n_tr, np.nan)
+        return nan, nan.copy(), nan.copy(), nan.copy()
     dc = coef[0]
     h1 = np.hypot(coef[1], coef[2])
     h2 = np.hypot(coef[3], coef[4])
@@ -505,9 +508,12 @@ def run_metrics(time, voltage, config=None):
         ui = undulatory_index(steps)
         pd = phase_drift(time, dv, f, config)
         ad = amp_drift(time, dv, f)
-        seg_pp = [fundamental_pp(time, x, f) for x in dv]
-        max_pp = max(seg_pp)
-        mid_amp = float(min(seg_pp[1:5]) / max_pp) if (np.isfinite(max_pp) and max_pp >= MIN_PP_MV) else np.nan
+        seg_pp = np.array([fundamental_pp(time, x, f) for x in dv], dtype=float)
+        if np.all(np.isfinite(seg_pp)):
+            max_pp = float(np.max(seg_pp))
+            mid_amp = float(np.min(seg_pp[1:5])) / max_pp if max_pp >= MIN_PP_MV else np.nan
+        else:
+            mid_amp = np.nan
         shape = waveform_shape_metrics(time, muscle_pair_traces(voltage), f)
         out.update({
             "pa_cycles": span, "linearity_r2": r2, "phase_steps_cycles": steps, "ui": ui, "ui_raw": ui,

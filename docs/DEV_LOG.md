@@ -242,4 +242,9 @@ Built:
 - `tests/test_ground_up_loss.py` (+ schema updates in `tests/test_equivalence.py` and `tests/test_stability.py`): verified fractional-cycle WLS accuracy, DC non-leakage into `pk_asym`, opposite-sign within-segment DC detection, `mid_amp_ratio`, hinges/caps, legacy row/config backward compatibility, `score_ground_up.json` validation, bottleneck aggregation, and bit-for-bit `run_de`/`analyze_solution`/`score.objective` parity.
 Checks:
 - Fast suite (`/Users/christopheragesen/miniconda3/envs/simple-worm-scripts/bin/python -m pytest -q`): 90 passed, 2 skipped (0 failed, 131.89 s).
+Review fix (same day):
+- `src/metrics.py`: guarded `_hann_wls_harmonics` for `time.size < 9` (7 nonzero Hann weights) and `rank < 7`; guarded `mid_amp_ratio` with `np.all(np.isfinite(seg_pp))` and `np.max`/`np.min`.
+- `src/score.py`: explicit `else: raise ValueError(...)` on unknown `command_aggregate` in `combine_commands()`; guarded `rerun(..., force=False)` against rows missing new `METRIC_COLUMNS`.
+- `tests/test_ground_up_loss.py`: strengthened end-to-end parity test on a non-penalty passing 6 s/4 s run (`J < penalty`, `AVA != AVB`, bottleneck != sum); added `n=8`, Nyquist aliasing (`rank < 7`), unknown `command_aggregate`, and `rerun` missing-column tests.
+- Full fast suite after review fixes: 91 passed, 2 skipped.
 Open: `metric_hash` is unchanged (no new `METRIC_FIELDS`), while `objective_hash` changes for all configs because the 11 new fields enter `OBJECTIVE_FIELDS`; Phase 2 `configs/score_steady_state.json` left untouched and remains backward-compatible via `config_from_dict`.

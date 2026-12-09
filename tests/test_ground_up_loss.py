@@ -137,11 +137,21 @@ def test_waveform_and_mid_amp_guards_return_nan():
     for k in ("dc_h1", "pk_asym", "h2_h1", "h3_h1", "mid_amp_ratio"):
         assert np.isnan(m[k]), k
 
-    # Short time (< 8 samples), non-positive f, NaN f, sub-threshold amplitude
+    # Short time (< 9 samples, since Hann zeroes both endpoints leaving < 7 nonzero weights),
+    # non-positive f, NaN f, coarse Nyquist aliasing (rank < 7), sub-threshold amplitude
     dv18 = _pair_wave(lambda th, j: 10.0 * np.cos(th))
-    for bad_t, bad_f in ((T_FRAC[:7], F_FRAC), (T_FRAC, 0.0), (T_FRAC, -0.5), (T_FRAC, np.nan)):
+    for bad_t, bad_f in ((T_FRAC[:7], F_FRAC), (T_FRAC[:8], F_FRAC), (T_FRAC, 0.0), (T_FRAC, -0.5), (T_FRAC, np.nan)):
         s = metrics.waveform_shape_metrics(bad_t, dv18[:, :bad_t.size], bad_f)
         assert all(np.isnan(v) for v in s.values())
+    # Explicit _hann_wls_harmonics check at n=8 and coarse Nyquist aliasing (dt=100 ms, f=2.5 Hz -> rank < 7)
+    res_n8 = metrics._hann_wls_harmonics(T_FRAC[:8], dv18[:, :8], F_FRAC)
+    assert all(np.all(np.isnan(arr)) for arr in res_n8)
+    t_coarse = np.arange(0.0, 2000.0, 100.0)  # dt=100 ms (fs=10 Hz); at f=2.5 Hz, 2f=5 Hz aliases to DC and 3f=7.5 Hz to f
+    dv_coarse = _pair_wave(lambda th, j: 10.0 * np.cos(th), f=2.5, t=t_coarse)
+    res_alias = metrics._hann_wls_harmonics(t_coarse, dv_coarse, 2.5)
+    assert all(np.all(np.isnan(arr)) for arr in res_alias)
+    assert all(np.isnan(v) for v in metrics.waveform_shape_metrics(t_coarse, dv_coarse, 2.5).values())
+
     tiny = _pair_wave(lambda th, j: 0.1 * np.cos(th))  # 2*h1 = 0.2 < MIN_PP_MV (0.5)
     s_tiny = metrics.waveform_shape_metrics(T_FRAC, tiny, F_FRAC)
     assert all(np.isnan(v) for v in s_tiny.values())
@@ -336,11 +346,27 @@ def test_combine_commands_sum_and_bottleneck():
     # Non-finite value replaced with penalty
     assert score.combine_commands({"AVB": np.nan, "AVA": 0.2}, cfg_bn) == pytest.approx(1000.1)
     assert run_de.combine({"AVB": [0.1, 0.1], "AVA": [0.8, 0.8]}, cfg_bn) == pytest.approx(0.85)
+    # Unknown command_aggregate raises ValueError explicitly
+    from types import SimpleNamespace
+    with pytest.raises(ValueError, match="unknown command_aggregate"):
+        score.combine_commands({"AVB": 0.1, "AVA": 0.8}, SimpleNamespace(command_aggregate="median", penalty=1000.0))
+
+
+def test_rerun_rejects_missing_new_metric_columns_unless_forced():
+    cfg = ScoreConfig(duration_ms=3000.0, analysis_ms=2000.0, ensemble_k=1)
+    row = score.score(model.Params(), "AVB", config=cfg)
+    legacy = {k: v for k, v in row.items() if k not in ("dc_h1", "pk_asym", "h2_h1", "h3_h1", "mid_amp_ratio")}
+    with pytest.raises(ValueError, match="missing metric column"):
+        score.rerun(legacy, config=cfg, force=False)
+    re_row, _ = score.rerun(legacy, config=cfg, force=True)
+    assert score.metrics_equal(row, re_row)
+    for col in ("dc_h1", "pk_asym", "h2_h1", "h3_h1", "mid_amp_ratio"):
+        assert col in re_row
 
 
 def test_run_de_and_analyze_parity_with_ground_up_config(tmp_path):
     gu = metrics.config_from_dict(json.loads((ROOT / "configs" / "score_ground_up.json").read_text()))
-    short_gu = dataclasses.replace(gu, duration_ms=3000.0, analysis_ms=2000.0, ensemble_k=1)
+    short_gu = dataclasses.replace(gu, duration_ms=6000.0, analysis_ms=4000.0, ensemble_k=1, enforce_drift_flag=False)
 
     X = np.vstack([run_de.default_x()])
     out_de = tmp_path / "de_run"
@@ -351,6 +377,8 @@ def test_run_de_and_analyze_parity_with_ground_up_config(tmp_path):
     r.fh.close()
 
     J_obj, details = score.objective(run_de.decode(X[0]), short_gu)
+    assert J_obj < short_gu.penalty
+    assert details["AVA"]["J"] != details["AVB"]["J"]
     assert J_de[0] == J_obj
     # Check evals.csv has all 5 new metric columns
     rows = list(csv.DictReader(open(out_de / "evals.csv")))
@@ -358,7 +386,7 @@ def test_run_de_and_analyze_parity_with_ground_up_config(tmp_path):
     for col in ("dc_h1", "pk_asym", "h2_h1", "h3_h1", "mid_amp_ratio"):
         assert col in rows[0], col
 
-    # Also verify parity under command_aggregate="sum" on the same short config
+    # Also verify parity under command_aggregate="sum" on the same short config (distinct from bottleneck!)
     short_sum = dataclasses.replace(short_gu, command_aggregate="sum")
     out_sum = tmp_path / "de_sum"
     out_sum.mkdir()
@@ -366,7 +394,8 @@ def test_run_de_and_analyze_parity_with_ground_up_config(tmp_path):
     J_de_sum, _ = r2.evaluate(X)
     r2.pool.shutdown()
     r2.fh.close()
-    assert J_de_sum[0] == score.objective(run_de.decode(X[0]), short_sum)[0]
+    J_obj_sum = score.objective(run_de.decode(X[0]), short_sum)[0]
+    assert J_de_sum[0] == J_obj_sum and J_obj_sum != J_obj
 
     # Verify analyze_solution J_baseline matches score.objective under bottleneck config
     gen_dir = tmp_path / "an_point"

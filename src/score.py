@@ -173,6 +173,11 @@ def rerun(row, save_traces=None, config=None, force=False):
         raise ValueError(f"row metric_hash {row.get('metric_hash') or '(none)'} does not match this config ({config.metric_hash()}): "
                          "the row predates the core rewrite, uses an earlier metric schema, or used other metric settings; "
                          "rerun it with the code at the pre-rewrite tag, or pass force=True to re-simulate anyway")
+    if not force:
+        missing = [k for k in METRIC_COLUMNS if k not in row]
+        if missing:
+            raise ValueError(f"row is missing metric column(s) {missing}; it uses an earlier metric schema; "
+                             "pass force=True to re-simulate anyway")
     if row.get("git_commit") and row["git_commit"] != git_commit():
         warnings.warn(f"row was produced at {row['git_commit']}, code is at {git_commit()}; results may differ")
     new, sol = _run(params_from_dict({k: v for k, v in row.items() if k.startswith('p_')}), row["command"], row["ic"], int(float(row["ic_seed"])), config,
@@ -409,7 +414,10 @@ def combine_commands(J_by_command, config):
         vals.append(v if np.isfinite(v) else float(config.penalty))
     if config.command_aggregate == "bottleneck":
         return float(max(vals) + config.command_min_weight * min(vals))
-    return float(sum(vals))
+    elif config.command_aggregate == "sum":
+        return float(sum(vals))
+    else:
+        raise ValueError(f"unknown command_aggregate {config.command_aggregate!r}")
 
 
 def score_ensemble(params, command, ics, config=None):
