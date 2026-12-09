@@ -13,9 +13,12 @@ rerun(row, save_traces=None, config=None)
     a warning is raised if the row's git commit differs from the current one.
 
 objective(params, config=None, ics=None)
-    J = sum over commands of the aggregate over the ensemble ICs (``config.ensemble_k``, aggregate ``ensemble_aggregate``) of
-        J_c = w1 d(P/A, B_c) + w2 mean|phi_DV - 0.5| + w3 d(f, freq_band) + w4 (1 - R^2) + w5 UI + w_stab stability,
-    where ``stability = min(phase_drift_cycles + amp_drift_frac, stability_cap)`` (0 when ``stability_weight == 0``) and
+    J = ``combine_commands`` ('sum' or 'bottleneck') over commands of the aggregate over the ensemble ICs
+    (``config.ensemble_k``, aggregate ``ensemble_aggregate``) of
+        J_c = w1 d(P/A, B_c) + w2 mean|phi_DV - 0.5| + w3 d(f, freq_band) + w4 (1 - R^2) + w5 UI
+              + w_stab stability + w_ws wrong_step + w_dc dc + w_asym asym + w_mid mid_amp,
+    where ``stability = min(phase_drift_cycles + amp_drift_frac, stability_cap)`` (0 when ``stability_weight == 0``),
+    the new ground-up terms (``wrong_step``, ``dc``, ``asym``, ``mid_amp``) each return 0 when their weight is 0, and
     d(x, [lo, hi]) = distance to the band (0 inside).  A command is *failed* if its status is not 'ok', it is not
     'rhythm', too_few_cycles / alternation / harmonic / unwrap flag is set, ``drift_flag`` is set (or ``phase_drift_cycles``
     is non-finite) when ``enforce_drift_flag=True``, or a term is not finite (a UI that the gate closed is no term); a failed
@@ -41,13 +44,15 @@ from metrics import ScoreConfig, band_distance, config_from_dict, run_metrics
 from model import COMMANDS, Params, params_from_dict
 from simulate import simulate
 
-TERMS = ("pa", "dv_phase", "freq", "linearity", "ui", "stability")
+TERMS = ("pa", "dv_phase", "freq", "linearity", "ui", "stability", "wrong_step", "dc", "asym", "mid_amp")
+STEP_COLUMNS = ("phase_step_1", "phase_step_2", "phase_step_3", "phase_step_4", "phase_step_5")
 FLOAT_METRICS = (
     "frequency_hz", "side_frequency_hz", "pa_cycles", "linearity_r2",
     "phase_step_1", "phase_step_2", "phase_step_3", "phase_step_4", "phase_step_5",
     "mean_abs_dv_phase_dev", "dv_fundamental_pp_mv", "cycle_cv", "n_cycles", "kappa_pp_mv",
     "ui_raw", "frequency_segment", "alternation_lost_fraction",
     "phase_drift_cycles", "amp_drift_frac",
+    "dc_h1", "pk_asym", "h2_h1", "h3_h1", "mid_amp_ratio",
 )
 FLAG_METRICS = ("unwrap_flag", "harmonic_flag", "too_few_cycles", "alternation_flag", "drift_flag")
 METRIC_COLUMNS = FLOAT_METRICS + ("classification",) + FLAG_METRICS
@@ -168,6 +173,11 @@ def rerun(row, save_traces=None, config=None, force=False):
         raise ValueError(f"row metric_hash {row.get('metric_hash') or '(none)'} does not match this config ({config.metric_hash()}): "
                          "the row predates the core rewrite, uses an earlier metric schema, or used other metric settings; "
                          "rerun it with the code at the pre-rewrite tag, or pass force=True to re-simulate anyway")
+    if not force:
+        missing = [k for k in METRIC_COLUMNS if k not in row]
+        if missing:
+            raise ValueError(f"row is missing metric column(s) {missing}; it uses an earlier metric schema; "
+                             "pass force=True to re-simulate anyway")
     if row.get("git_commit") and row["git_commit"] != git_commit():
         warnings.warn(f"row was produced at {row['git_commit']}, code is at {git_commit()}; results may differ")
     new, sol = _run(params_from_dict({k: v for k, v in row.items() if k.startswith('p_')}), row["command"], row["ic"], int(float(row["ic_seed"])), config,
@@ -219,10 +229,10 @@ def as_flag(v):
 def ui_term(rec, command, config):
     """The UI term of J (NaN = undefined, a failure).  Always <= ``ui_cap``.  Works from ``ui_raw`` and P/A, so a stored
     row can be re-scored under any ``ui_gate``:
-      'in_band'      P/A inside the command's band: min(UI, cap); outside: 0 (no term)
-      'abs_pa_floor' |P/A| >= ui_pa_floor: min(UI, cap); otherwise 0
-      'always'       min(UI, cap) everywhere
-      'max_outside'  inside the band min(UI, cap), outside the band exactly cap
+      'in_band'      P/A inside the command's band: min(max(0, UI - ui_tol), cap); outside: 0 (no term)
+      'abs_pa_floor' |P/A| >= ui_pa_floor: min(max(0, UI - ui_tol), cap); otherwise 0
+      'always'       min(max(0, UI - ui_tol), cap) everywhere
+      'max_outside'  inside the band min(max(0, UI - ui_tol), cap), outside the band exactly cap
       'off'          0 (UI is recorded, not scored)
     """
     gate = config.ui_gate
@@ -238,7 +248,7 @@ def ui_term(rec, command, config):
         return 0.0
     elif gate == "abs_pa_floor" and not (np.isfinite(pa) and abs(pa) >= config.ui_pa_floor):
         return 0.0
-    return min(ui, config.ui_cap) if np.isfinite(ui) else np.nan
+    return float(min(max(0.0, ui - config.ui_tol), config.ui_cap)) if np.isfinite(ui) else np.nan
 
 
 def stability_term(rec, config):
@@ -251,8 +261,54 @@ def stability_term(rec, config):
     return float(min(pd + ad, config.stability_cap)) if (np.isfinite(pd) and np.isfinite(ad)) else np.nan
 
 
+def wrong_step_term(rec, command, config):
+    """Unweighted wrong-sign phase-step term: sum_k max(0, -sgn * step_k) (sgn = +1 AVB, -1 AVA), or 0 when wrong_step_weight == 0."""
+    if config.wrong_step_weight == 0.0:
+        return 0.0
+    if command not in COMMANDS:
+        raise ValueError(f"command must be one of {COMMANDS}; got {command!r}")
+    missing = [c for c in STEP_COLUMNS if c not in rec]
+    if missing:
+        raise ValueError(f"row has no phase step columns ({', '.join(missing)}); it cannot be scored with wrong_step_weight > 0")
+    steps = [as_float(rec.get(c)) for c in STEP_COLUMNS]
+    if not all(np.isfinite(s) for s in steps):
+        return np.nan
+    sgn = 1.0 if command == "AVB" else -1.0
+    return float(sum(max(0.0, -sgn * s) for s in steps))
+
+
+def dc_term(rec, config):
+    """Unweighted DC-offset term: min(max(0, dc_h1 - dc_tol), dc_cap), or 0 when dc_weight == 0."""
+    if config.dc_weight == 0.0:
+        return 0.0
+    if "dc_h1" not in rec:
+        raise ValueError("row has no dc_h1 column; it cannot be scored with dc_weight > 0")
+    dc = as_float(rec.get("dc_h1"))
+    return float(min(max(0.0, dc - config.dc_tol), config.dc_cap)) if np.isfinite(dc) else np.nan
+
+
+def asym_term(rec, config):
+    """Unweighted peak-asymmetry term: max(0, pk_asym - asym_tol), or 0 when asym_weight == 0."""
+    if config.asym_weight == 0.0:
+        return 0.0
+    if "pk_asym" not in rec:
+        raise ValueError("row has no pk_asym column; it cannot be scored with asym_weight > 0")
+    asym = as_float(rec.get("pk_asym"))
+    return float(max(0.0, asym - config.asym_tol)) if np.isfinite(asym) else np.nan
+
+
+def mid_amp_term(rec, config):
+    """Unweighted mid-body amplitude-floor term: max(0, mid_amp_floor - mid_amp_ratio), or 0 when mid_amp_weight == 0."""
+    if config.mid_amp_weight == 0.0:
+        return 0.0
+    if "mid_amp_ratio" not in rec:
+        raise ValueError("row has no mid_amp_ratio column; it cannot be scored with mid_amp_weight > 0")
+    ratio = as_float(rec.get("mid_amp_ratio"))
+    return float(max(0.0, config.mid_amp_floor - ratio)) if np.isfinite(ratio) else np.nan
+
+
 def command_terms(rec, command, config=None):
-    """The six J_c terms (unweighted) from a score row (flags/numbers may be CSV strings); NaN = undefined."""
+    """The ten J_c terms (unweighted) from a score row (flags/numbers may be CSV strings); NaN = undefined."""
     config = ScoreConfig() if config is None else config
     pa, f = as_float(rec.get("pa_cycles")), as_float(rec.get("frequency_hz"))
     return {
@@ -262,6 +318,10 @@ def command_terms(rec, command, config=None):
         "linearity": 1.0 - as_float(rec.get("linearity_r2")),
         "ui": ui_term(rec, command, config),
         "stability": stability_term(rec, config),
+        "wrong_step": wrong_step_term(rec, command, config),
+        "dc": dc_term(rec, config),
+        "asym": asym_term(rec, config),
+        "mid_amp": mid_amp_term(rec, config),
     }
 
 
@@ -296,11 +356,25 @@ def command_objective(rec, command, config=None):
         raise ValueError("row has no stability columns (phase_drift_cycles, amp_drift_frac); it cannot be scored with stability_weight > 0")
     if config.enforce_drift_flag and ("drift_flag" not in rec or "phase_drift_cycles" not in rec):
         raise ValueError("row has no drift columns (drift_flag, phase_drift_cycles); it cannot be scored with enforce_drift_flag=True")
+    if config.wrong_step_weight > 0.0 and any(c not in rec for c in STEP_COLUMNS):
+        missing = [c for c in STEP_COLUMNS if c not in rec]
+        raise ValueError(f"row has no phase step columns ({', '.join(missing)}); it cannot be scored with wrong_step_weight > 0")
+    if config.dc_weight > 0.0 and "dc_h1" not in rec:
+        raise ValueError("row has no dc_h1 column; it cannot be scored with dc_weight > 0")
+    if config.asym_weight > 0.0 and "pk_asym" not in rec:
+        raise ValueError("row has no pk_asym column; it cannot be scored with asym_weight > 0")
+    if config.mid_amp_weight > 0.0 and "mid_amp_ratio" not in rec:
+        raise ValueError("row has no mid_amp_ratio column; it cannot be scored with mid_amp_weight > 0")
     try:
         terms = command_terms(rec, command, config)
         reason = failure_reason(rec, terms, config)
         Jc = np.nan if reason else float(
-            sum(w * terms[k] for w, k in zip(config.weights, TERMS[:5])) + config.stability_weight * terms["stability"]
+            sum(w * terms[k] for w, k in zip(config.weights, TERMS[:5]))
+            + config.stability_weight * terms["stability"]
+            + config.wrong_step_weight * terms["wrong_step"]
+            + config.dc_weight * terms["dc"]
+            + config.asym_weight * terms["asym"]
+            + config.mid_amp_weight * terms["mid_amp"]
         )
         if not reason and not np.isfinite(Jc):
             reason = "undefined:J"
@@ -326,6 +400,24 @@ def evaluate_ics(params, command, ics, config):
 
 def aggregate(values, how):
     return float(np.max(values)) if how == "worst" else float(np.mean(values))
+
+
+def combine_commands(J_by_command, config):
+    """Combine per-command scalar objectives {command: J_c} into candidate J.
+    Non-finite values are replaced with ``config.penalty``.
+      'sum':        sum_c J_c
+      'bottleneck': max_c J_c + config.command_min_weight * min_c J_c
+    """
+    vals = []
+    for c in COMMANDS:
+        v = as_float(J_by_command[c])
+        vals.append(v if np.isfinite(v) else float(config.penalty))
+    if config.command_aggregate == "bottleneck":
+        return float(max(vals) + config.command_min_weight * min(vals))
+    elif config.command_aggregate == "sum":
+        return float(sum(vals))
+    else:
+        raise ValueError(f"unknown command_aggregate {config.command_aggregate!r}")
 
 
 def score_ensemble(params, command, ics, config=None):
@@ -357,7 +449,7 @@ def objective(params, config=None, ics=None):
     """(J, details) for one parameter set under both commands.  Never raises; J is finite."""
     config = ScoreConfig() if config is None else config
     ics = default_ics(config.ensemble_k) if ics is None else list(ics)
-    J, details = 0.0, {}
+    J_by_command, details = {}, {}
     for c in COMMANDS:
         try:
             ev = evaluate_ics(params, c, ics, config)
@@ -369,5 +461,5 @@ def objective(params, config=None, ics=None):
         except Exception as exc:  # noqa: BLE001
             Jc = config.penalty
             details[c] = {"J": Jc, "failed": f"objective_exception:{type(exc).__name__}", "terms": {}, "record": {}, "per_ic": []}
-        J += Jc if np.isfinite(Jc) else config.penalty
-    return float(J), details
+        J_by_command[c] = Jc
+    return combine_commands(J_by_command, config), details

@@ -43,6 +43,15 @@ phase_drift_cycles, amp_drift_frac, drift_flag
     segment 0 across sliding sub-windows (NaN if < 2 valid sub-windows or any segment drops below MIN_PP_MV).
     ``amp_drift_frac`` = max across segments of |A2 - A1| / (0.5 (A1 + A2)) between the first and second halves of the
     window split at midpoint time (NaN if mean < MIN_PP_MV).  ``drift_flag`` = phase_drift_cycles > drift_limit.
+dc_h1, pk_asym, h2_h1, h3_h1
+    Waveform-shape metrics on the 18 raw (un-detrended) individual muscle pairs D_j - V_j (segment-major order matching
+    ``body.dv_signal``), from a joint 7-column Hann-weighted linear least squares fit onto [1, cos/sin(w t), cos/sin(2 w t),
+    cos/sin(3 w t)] at frequency_hz.  ``dc_h1`` = mean(|dc|) / mean(h1), ``h2_h1`` = mean(h2) / mean(h1), ``h3_h1`` =
+    mean(h3) / mean(h1).  ``pk_asym`` is the amplitude-weighted peak asymmetry on u_j = dv18_raw_j - dc_j:
+    sum_j |pos_j - neg_j| / sum_j (pos_j + neg_j).  NaN if f is non-finite/non-positive or 2 * mean(h1) < MIN_PP_MV.
+mid_amp_ratio
+    min(seg_pp[1:5]) / max(seg_pp) across the 6 segment-summed D-V fundamental peak-to-peak amplitudes at frequency_hz
+    (NaN if max_pp < MIN_PP_MV).
 classification
     'rhythm' if frequency_hz is finite, >= f_min_hz, not too_few_cycles and dv_fundamental_pp_mv >= rhythm_pp_mv (15 mV on the summed
     signal, Chris 2026-10-17); else 'latched' if any neuron's mean V exceeds T (tonic plateau), else 'silent'.
@@ -66,11 +75,14 @@ CYCLE_PROMINENCE_FRACTION = 0.5
 METRIC_FIELDS = ("duration_ms", "analysis_ms", "f_min_hz", "rhythm_pp_mv", "harmonic_tolerance", "unwrap_limit",
                  "detrend", "min_cycles", "alternation_threshold", "alternation_fraction",
                  "stability_window_ms", "stability_step_ms", "drift_limit")
-OBJECTIVE_FIELDS = ("weights", "penalty", "pa_bands", "freq_band", "ui_gate", "ui_pa_floor", "ui_cap",
-                    "ensemble_k", "ensemble_aggregate",
-                    "stability_weight", "stability_cap", "enforce_drift_flag")
+OBJECTIVE_FIELDS = ("weights", "penalty", "pa_bands", "freq_band", "ui_gate", "ui_pa_floor", "ui_tol", "ui_cap",
+                    "ensemble_k", "ensemble_aggregate", "command_aggregate", "command_min_weight",
+                    "stability_weight", "stability_cap", "enforce_drift_flag",
+                    "wrong_step_weight", "dc_weight", "dc_tol", "dc_cap",
+                    "asym_weight", "asym_tol", "mid_amp_weight", "mid_amp_floor")
 UI_GATES = ("in_band", "always", "abs_pa_floor", "max_outside", "off")
 AGGREGATES = ("mean", "worst")
+COMMAND_AGGREGATES = ("sum", "bottleneck")
 DETRENDS = ("linear", "none")
 
 
@@ -97,6 +109,7 @@ class ScoreConfig:
     drift_limit: float = 0.5
     ui_gate: str = "in_band"  # 'in_band' | 'always' | 'abs_pa_floor' | 'max_outside' | 'off' (see score.ui_term)
     ui_pa_floor: float = 0.2
+    ui_tol: float = 0.0
     ui_cap: float = 0.4
     pa_bands: dict = field(default_factory=lambda: {"AVB": (1.24, 1.63), "AVA": (-1.43, -0.71)})
     freq_band: tuple = (0.25, 0.6)
@@ -104,9 +117,19 @@ class ScoreConfig:
     stability_weight: float = 0.0
     stability_cap: float = 4.0
     enforce_drift_flag: bool = False
+    wrong_step_weight: float = 0.0
+    dc_weight: float = 0.0
+    dc_tol: float = 0.05
+    dc_cap: float = 2.0
+    asym_weight: float = 0.0
+    asym_tol: float = 0.08
+    mid_amp_weight: float = 0.0
+    mid_amp_floor: float = 0.25
     penalty: float = 1000.0  # contribution of a failed command to J
     ensemble_k: int = 1
     ensemble_aggregate: str = "mean"
+    command_aggregate: str = "sum"
+    command_min_weight: float = 0.5
 
     def __post_init__(self):
         sf = lambda name, v: object.__setattr__(self, name, v)  # noqa: E731
@@ -128,7 +151,7 @@ class ScoreConfig:
     def problems(self):
         out, fin = [], math.isfinite
         for name, ok in (("ui_gate", self.ui_gate in UI_GATES), ("ensemble_aggregate", self.ensemble_aggregate in AGGREGATES),
-                         ("detrend", self.detrend in DETRENDS)):
+                         ("command_aggregate", self.command_aggregate in COMMAND_AGGREGATES), ("detrend", self.detrend in DETRENDS)):
             if not ok:
                 out.append(f"{name}={getattr(self, name)!r} not allowed")
         if self.ensemble_k < 1:
@@ -139,18 +162,20 @@ class ScoreConfig:
             out.append("analysis_ms must be in (0, duration_ms]")
         if not (fin(self.f_min_hz) and 0 < self.f_min_hz < F_MAX_HZ):
             out.append("f_min_hz must be in (0, 3) Hz")
-        for name in ("rhythm_pp_mv", "harmonic_tolerance", "min_cycles", "ui_pa_floor", "stability_weight"):
+        for name in ("rhythm_pp_mv", "harmonic_tolerance", "min_cycles", "ui_pa_floor", "ui_tol",
+                     "stability_weight", "wrong_step_weight", "dc_weight", "dc_tol", "asym_weight", "mid_amp_weight"):
             if not (fin(getattr(self, name)) and getattr(self, name) >= 0):
                 out.append(f"{name} must be finite and >= 0")
-        for name in ("ui_cap", "stability_window_ms", "stability_step_ms", "drift_limit", "stability_cap"):
+        for name in ("ui_cap", "stability_window_ms", "stability_step_ms", "drift_limit", "stability_cap", "dc_cap"):
             if not (fin(getattr(self, name)) and getattr(self, name) > 0):
                 out.append(f"{name} must be finite and > 0")
         if not (fin(self.unwrap_limit) and 0 < self.unwrap_limit <= 0.5):
             out.append("unwrap_limit must be in (0, 0.5] cycles")
         if not (fin(self.alternation_threshold) and 0 <= self.alternation_threshold <= 0.5):
             out.append("alternation_threshold must be in [0, 0.5] cycles")
-        if not (fin(self.alternation_fraction) and 0 <= self.alternation_fraction <= 1):
-            out.append("alternation_fraction must be in [0, 1]")
+        for name in ("alternation_fraction", "asym_tol", "mid_amp_floor", "command_min_weight"):
+            if not (fin(getattr(self, name)) and 0 <= getattr(self, name) <= 1):
+                out.append(f"{name} must be in [0, 1]")
         if len(self.weights) != 5 or not all(fin(w) and w >= 0 for w in self.weights):
             out.append("weights must be 5 finite values >= 0")
         if not (fin(self.penalty) and self.penalty > 0):
@@ -165,6 +190,10 @@ class ScoreConfig:
             out.append(f"penalty={self.penalty} must exceed the maximum valid J_c {self.max_valid_objective():.3f}")
         return out
 
+    def validate(self):
+        """Return a list of validation error strings (empty when valid); alias for ``problems()``."""
+        return self.problems()
+
     def max_valid_objective(self):
         """Upper bound of J_c for a run that is not failed: sum_i w_i * (largest value term i can take)."""
         span = 5.0 * self.unwrap_limit  # |P/A| <= five steps within the limit
@@ -172,7 +201,11 @@ class ScoreConfig:
         freq = max(self.freq_band[0] - self.f_min_hz, F_MAX_HZ - self.freq_band[1], 0.0)
         w = self.weights
         return (w[0] * pa + w[1] * 0.5 + w[2] * freq + w[3] * 1.0 + w[4] * self.ui_cap
-                + self.stability_weight * self.stability_cap)
+                + self.stability_weight * self.stability_cap
+                + self.wrong_step_weight * span
+                + self.dc_weight * self.dc_cap
+                + self.asym_weight * max(0.0, 1.0 - self.asym_tol)
+                + self.mid_amp_weight * self.mid_amp_floor)
 
     def to_dict(self):
         d = asdict(self)
@@ -279,11 +312,22 @@ def segment_phase_profile(time, traces, frequency_hz):
 
 _SEG_SUM = {c: np.array([(model.CLASSES == c) & (model.SEGMENT == s) for s in range(model.N_SEG)], dtype=float)
             for c in (8, 9)}
+_DORSAL_MUSCLES = model.CLASSES == 8
+_VENTRAL_MUSCLES = model.CLASSES == 9
+assert (int(_DORSAL_MUSCLES.sum()) == 18 and int(_VENTRAL_MUSCLES.sum()) == 18
+        and np.all(np.diff(model.SEGMENT[_DORSAL_MUSCLES]) >= 0)
+        and np.array_equal(model.SEGMENT[_DORSAL_MUSCLES], model.SEGMENT[_VENTRAL_MUSCLES]))
 
 
 def muscle_traces(voltage):
     """(dorsal, ventral): per-segment summed muscle voltages (segments x time) from whole-network voltages (cells x time)."""
     return _SEG_SUM[8] @ voltage, _SEG_SUM[9] @ voltage
+
+
+def muscle_pair_traces(voltage):
+    """(18, time) raw per-muscle-pair D - V voltages (segment-major order, matching ``body.dv_signal``); NOT detrended."""
+    voltage = np.asarray(voltage, dtype=float)
+    return voltage[_DORSAL_MUSCLES] - voltage[_VENTRAL_MUSCLES]
 
 
 def band_distance(x, band):
@@ -328,6 +372,57 @@ def _hann_wls_phasors(time, traces, frequency_hz):
     A = np.column_stack([sw, sw * np.cos(w), sw * np.sin(w)])
     coef, _, _, _ = np.linalg.lstsq(A, (sw[None, :] * Y).T, rcond=None)
     return coef[1] - 1j * coef[2]
+
+
+def _hann_wls_harmonics(time, traces, frequency_hz):
+    """Joint 7-column Hann-weighted linear least squares onto [1, cos/sin(w t), cos/sin(2 w t), cos/sin(3 w t)].
+    Returns per-trace (dc, h1, h2, h3) arrays of shape (n_traces,), or NaNs if time.size < 9, rank < 7, or f is invalid."""
+    t_s = np.asarray(time, dtype=float) / 1000.0
+    Y = np.asarray(traces, dtype=float)
+    n_tr = Y.shape[0]
+    if (t_s.size < 9 or not np.isfinite(frequency_hz) or frequency_hz <= 0
+            or not np.all(np.isfinite(t_s)) or not np.all(np.isfinite(Y))):
+        nan = np.full(n_tr, np.nan)
+        return nan, nan.copy(), nan.copy(), nan.copy()
+    w = 2.0 * np.pi * frequency_hz * t_s
+    sw = np.sqrt(np.hanning(t_s.size))
+    A = np.column_stack([
+        sw,
+        sw * np.cos(w), sw * np.sin(w),
+        sw * np.cos(2.0 * w), sw * np.sin(2.0 * w),
+        sw * np.cos(3.0 * w), sw * np.sin(3.0 * w),
+    ])
+    coef, _, rank, _ = np.linalg.lstsq(A, (sw[None, :] * Y).T, rcond=None)
+    if rank < 7:
+        nan = np.full(n_tr, np.nan)
+        return nan, nan.copy(), nan.copy(), nan.copy()
+    dc = coef[0]
+    h1 = np.hypot(coef[1], coef[2])
+    h2 = np.hypot(coef[3], coef[4])
+    h3 = np.hypot(coef[5], coef[6])
+    return dc, h1, h2, h3
+
+
+def waveform_shape_metrics(time, dv18_raw, frequency_hz):
+    """Compute (dc_h1, pk_asym, h2_h1, h3_h1) on raw (un-detrended) 18 muscle pairs at ``frequency_hz``."""
+    out = {"dc_h1": np.nan, "pk_asym": np.nan, "h2_h1": np.nan, "h3_h1": np.nan}
+    dv18_raw = np.asarray(dv18_raw, dtype=float)
+    dc, h1, h2, h3 = _hann_wls_harmonics(time, dv18_raw, frequency_hz)
+    if not (np.all(np.isfinite(dc)) and np.all(np.isfinite(h1)) and np.all(np.isfinite(h2)) and np.all(np.isfinite(h3))):
+        return out
+    mean_h1 = float(np.mean(h1))
+    if not np.isfinite(mean_h1) or 2.0 * mean_h1 < MIN_PP_MV:
+        return out
+    out["dc_h1"] = float(np.mean(np.abs(dc)) / mean_h1)
+    out["h2_h1"] = float(np.mean(h2) / mean_h1)
+    out["h3_h1"] = float(np.mean(h3) / mean_h1)
+    u = dv18_raw - dc[:, None]
+    pos = np.maximum(0.0, np.max(u, axis=1))
+    neg = np.maximum(0.0, -np.min(u, axis=1))
+    denom = float(np.sum(pos + neg))
+    if np.isfinite(denom) and denom >= dv18_raw.shape[0] * MIN_PP_MV and denom > 0.0:
+        out["pk_asym"] = float(np.sum(np.abs(pos - neg)) / denom)
+    return out
 
 
 def phase_drift(time, dv, frequency_hz, config):
@@ -402,6 +497,7 @@ def run_metrics(time, voltage, config=None):
         "harmonic_flag": bool(np.isfinite(f) and np.isfinite(side) and abs(f / side - 2.0) <= config.harmonic_tolerance),
         "too_few_cycles": bool(np.isfinite(f) and f * window_s < config.min_cycles),
         "phase_drift_cycles": np.nan, "amp_drift_frac": np.nan, "drift_flag": False,
+        "dc_h1": np.nan, "pk_asym": np.nan, "h2_h1": np.nan, "h3_h1": np.nan, "mid_amp_ratio": np.nan,
     }
     out.update(cycle_metrics(time, dv[seg]))
     if np.isfinite(f):
@@ -412,14 +508,23 @@ def run_metrics(time, voltage, config=None):
         ui = undulatory_index(steps)
         pd = phase_drift(time, dv, f, config)
         ad = amp_drift(time, dv, f)
+        seg_pp = np.array([fundamental_pp(time, x, f) for x in dv], dtype=float)
+        if np.all(np.isfinite(seg_pp)):
+            max_pp = float(np.max(seg_pp))
+            mid_amp = float(np.min(seg_pp[1:5])) / max_pp if max_pp >= MIN_PP_MV else np.nan
+        else:
+            mid_amp = np.nan
+        shape = waveform_shape_metrics(time, muscle_pair_traces(voltage), f)
         out.update({
             "pa_cycles": span, "linearity_r2": r2, "phase_steps_cycles": steps, "ui": ui, "ui_raw": ui,
             "unwrap_flag": bool(np.any(np.abs(steps) > config.unwrap_limit)),
             "mean_abs_dv_phase_dev": float(np.mean(np.abs(phases - 0.5))) if np.all(np.isfinite(phases)) else np.nan,
             "alternation_lost_fraction": float(np.mean(lost)), "alternation_flag": bool(np.mean(lost) > config.alternation_fraction),
-            "dv_fundamental_pp_mv": float(np.mean([fundamental_pp(time, x, f) for x in dv])),
+            "dv_fundamental_pp_mv": float(np.mean(seg_pp)),
             "phase_drift_cycles": pd, "amp_drift_frac": ad,
             "drift_flag": bool(np.isfinite(pd) and pd > config.drift_limit),
+            "mid_amp_ratio": mid_amp,
+            **shape,
         })
     neurons = voltage[model.CLASSES <= 7]
     if (np.isfinite(f) and f >= config.f_min_hz and not out["too_few_cycles"]

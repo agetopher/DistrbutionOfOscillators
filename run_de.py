@@ -1,4 +1,4 @@
-"""Differential evolution over seven parameters, scored exactly as ``score.objective`` (K = 3 starts, mean over starts, sum over AVA/AVB).
+"""Differential evolution over seven parameters, scored exactly as ``score.objective`` (K = 3 starts, mean over starts, command aggregation per ``config.command_aggregate``).
 
     python run_de.py --out results/de_2026-11-04 --workers 32 [--pop 20 --maxiter 100 --tol 0.01 --seed 0 --config cfg.json]
     python run_de.py --out results/de_2026-11-04 --resume [--maxiter 50]      # continue from the latest generation
@@ -85,12 +85,9 @@ def simulate_one(task):
 
 
 def combine(J_by_command, config):
-    """{command: [J per IC]} -> candidate J, as ``score.objective`` does (aggregate over ICs; non-finite -> penalty; sum over commands)."""
-    J = 0.0
-    for c in model.COMMANDS:
-        Jc = score.aggregate(J_by_command[c], config.ensemble_aggregate)
-        J += Jc if np.isfinite(Jc) else config.penalty
-    return float(J)
+    """{command: [J per IC]} -> candidate J, as ``score.objective`` does (aggregate over ICs, then ``score.combine_commands``)."""
+    Jc = {c: score.aggregate(J_by_command[c], config.ensemble_aggregate) for c in model.COMMANDS}
+    return score.combine_commands(Jc, config)
 
 
 class Runner:

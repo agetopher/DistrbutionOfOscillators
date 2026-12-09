@@ -1,0 +1,56 @@
+{
+ "alternation_fraction": 0.5,
+ "alternation_threshold": 0.25,
+ "analysis_ms": 20000.0,
+ "asym_tol": 0.08,
+ "asym_weight": 2.0,
+ "command_aggregate": "bottleneck",
+ "command_min_weight": 0.5,
+ "dc_cap": 2.0,
+ "dc_tol": 0.05,
+ "dc_weight": 2.0,
+ "detrend": "linear",
+ "drift_limit": 0.5,
+ "duration_ms": 30000.0,
+ "enforce_drift_flag": true,
+ "ensemble_aggregate": "mean",
+ "ensemble_k": 3,
+ "f_min_hz": 0.05,
+ "freq_band": [
+  0.25,
+  0.6
+ ],
+ "harmonic_tolerance": 0.15,
+ "mid_amp_floor": 0.25,
+ "mid_amp_weight": 2.0,
+ "min_cycles": 2.0,
+ "pa_bands": {
+  "AVA": [
+   -0.9,
+   -0.45
+  ],
+  "AVB": [
+   0.6,
+   0.95
+  ]
+ },
+ "penalty": 1000.0,
+ "rhythm_pp_mv": 15.0,
+ "stability_cap": 4.0,
+ "stability_step_ms": 500.0,
+ "stability_weight": 1.0,
+ "stability_window_ms": 4000.0,
+ "ui_cap": 0.4,
+ "ui_gate": "abs_pa_floor",
+ "ui_pa_floor": 0.2,
+ "ui_tol": 0.08,
+ "unwrap_limit": 0.4,
+ "weights": [
+  1.5,
+  1.0,
+  0.5,
+  0.5,
+  3.0
+ ],
+ "wrong_step_weight": 3.0
+}
