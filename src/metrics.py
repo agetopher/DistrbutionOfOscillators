@@ -80,7 +80,7 @@ OBJECTIVE_FIELDS = ("weights", "penalty", "pa_bands", "freq_band", "ui_gate", "u
                     "stability_weight", "stability_cap", "enforce_drift_flag",
                     "wrong_step_weight", "dc_weight", "dc_tol", "dc_cap",
                     "asym_weight", "asym_tol", "mid_amp_weight", "mid_amp_floor")
-UI_GATES = ("in_band", "always", "abs_pa_floor", "max_outside", "off")
+UI_GATES = ("in_band", "always", "abs_pa_floor", "max_outside", "smooth", "off")
 AGGREGATES = ("mean", "worst")
 COMMAND_AGGREGATES = ("sum", "bottleneck")
 DETRENDS = ("linear", "none")
@@ -107,7 +107,7 @@ class ScoreConfig:
     stability_window_ms: float = 4000.0
     stability_step_ms: float = 500.0
     drift_limit: float = 0.5
-    ui_gate: str = "in_band"  # 'in_band' | 'always' | 'abs_pa_floor' | 'max_outside' | 'off' (see score.ui_term)
+    ui_gate: str = "in_band"  # 'in_band' | 'always' | 'abs_pa_floor' | 'max_outside' | 'smooth' | 'off' (see score.ui_term)
     ui_pa_floor: float = 0.2
     ui_tol: float = 0.0
     ui_cap: float = 0.4
@@ -169,6 +169,8 @@ class ScoreConfig:
         for name in ("ui_cap", "stability_window_ms", "stability_step_ms", "drift_limit", "stability_cap", "dc_cap"):
             if not (fin(getattr(self, name)) and getattr(self, name) > 0):
                 out.append(f"{name} must be finite and > 0")
+        if self.ui_gate == "smooth" and not (fin(self.ui_pa_floor) and self.ui_pa_floor > 0):
+            out.append("ui_pa_floor must be finite and > 0 when ui_gate='smooth'")
         if not (fin(self.unwrap_limit) and 0 < self.unwrap_limit <= 0.5):
             out.append("unwrap_limit must be in (0, 0.5] cycles")
         if not (fin(self.alternation_threshold) and 0 <= self.alternation_threshold <= 0.5):
