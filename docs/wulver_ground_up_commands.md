@@ -1,0 +1,73 @@
+# Wulver commands: 300-gen Ground-Up 3-Layer Loss (`×4` and `×10`, 2026-12-09)
+
+Run **after** `ground-up-loss` is merged into `testing`.
+
+`configs/score_ground_up.json`:
+- **Layer 1 (Gates):** rhythm, alternation, harmonic, `unwrap_limit = 0.4`, `drift_limit = 0.5`, `enforce_drift_flag = true` (`penalty = 1000`).
+- **Layer 2 (Single-command terms, $O(1)$):** scaled `P/A` (`[+0.60, +0.95]` AVB / `[-0.90, -0.45]` AVA, `w = 1.5`), D–V phase (`w = 1.0`), frequency `[0.25, 0.60]` Hz (`w = 0.5`), linearity (`w = 0.5`), `UI` hinge `> 0.08` active for `|P/A| >= 0.20` (`w = 3.0`), wrong-sign step (`w = 3.0`), 18-muscle `dc/H1 > 0.05` (`w = 2.0`, cap `2.0`), 18-muscle zero-mean `pk_asym > 0.08` (`w = 2.0`), mid-body amplitude `< 0.25` (`w = 2.0`), temporal drift (`w = 1.0`).
+- **Layer 3 (Aggregation):** `mean` over $K = 3$ starts (`rest`, `rand 1`, `rand 2`), **`bottleneck`** (`max(J_AVB, J_AVA) + 0.5 * min(J_AVB, J_AVA)`) across commands.
+
+---
+
+## 1. On the Mac: sync updated code and config to Wulver
+
+```bash
+cd ~/Documents/NJIT/Research/DistributionOfOscillators/Code/DistrbutionOfOscillators
+rsync -av src/metrics.py src/score.py cba25@wulver.njit.edu:/project/diekman/cba25/doo/src/
+rsync -av run_de.py analyze_solution.py cba25@wulver.njit.edu:/project/diekman/cba25/doo/
+rsync -av configs/score_ground_up.json cba25@wulver.njit.edu:/project/diekman/cba25/doo/configs/
+```
+
+---
+
+## 2. On Wulver: quick config sanity check, then submit both 300-gen runs
+
+```bash
+cd /project/diekman/cba25/doo && mkdir -p logs
+grep -E '"command_aggregate"|"dc_weight"|"asym_weight"|"wrong_step_weight"|"ui_gate"|"AVB"|"AVA"' configs/score_ground_up.json
+```
+
+Submit **`×4`** (`pop 20`, `300 gens`, ~4–5 h on 40 cores):
+
+```bash
+sbatch --cpus-per-task=40 --mem-per-cpu=1000M --time=12:00:00 \
+  scripts/wulver_de.sh results/de_groundup_x4_2026-12-09 \
+  --config configs/score_ground_up.json --box 4 --pop 20 --maxiter 300 --tol 0
+```
+
+Submit **`×10`** (`pop 40`, `300 gens`, ~8–10 h on 40 cores):
+
+```bash
+sbatch --cpus-per-task=40 --mem-per-cpu=1000M --time=16:00:00 \
+  scripts/wulver_de.sh results/de_groundup_x10_2026-12-09 \
+  --config configs/score_ground_up.json --box 10 --pop 40 --maxiter 300 --tol 0
+```
+
+---
+
+## 3. On the Mac: sync results back and validate finalists at 90 s + body kymograms
+
+```bash
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_x4_2026-12-09/ results/de_groundup_x4_2026-12-09/
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_x10_2026-12-09/ results/de_groundup_x10_2026-12-09/
+```
+
+Then validate both finalists locally (90 s `duration` + `simple-worm` body kymograms):
+
+```bash
+PKG_CONFIG_PATH=~/miniconda3/envs/simple-worm-scripts/lib/pkgconfig \
+  ~/miniconda3/envs/simple-worm-scripts/bin/python analyze_solution.py \
+  --point results/de_groundup_x4_2026-12-09/gen_0300.npz:0 --tests baseline,duration --body held,zero \
+  --out results/phase3_groundup_2026-12-09/x4_gen300
+
+PKG_CONFIG_PATH=~/miniconda3/envs/simple-worm-scripts/lib/pkgconfig \
+  ~/miniconda3/envs/simple-worm-scripts/bin/python analyze_solution.py \
+  --point results/de_groundup_x10_2026-12-09/gen_0300.npz:0 --tests baseline,duration --body held,zero \
+  --out results/phase3_groundup_2026-12-09/x10_gen300
+
+PKG_CONFIG_PATH=~/miniconda3/envs/simple-worm-scripts/lib/pkgconfig \
+  ~/miniconda3/envs/simple-worm-scripts/bin/python scripts/body_kymograms.py \
+  --point results/de_groundup_x4_2026-12-09/gen_0300.npz:0 \
+  --point results/de_groundup_x10_2026-12-09/gen_0300.npz:0 \
+  --out results/phase3_groundup_2026-12-09/kymograms_held
+```
