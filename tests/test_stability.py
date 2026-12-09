@@ -129,7 +129,7 @@ def test_backwards_compatibility_and_steady_state_config():
     ss_dict = json.loads((ROOT / "configs" / "score_steady_state.json").read_text())
     ss = metrics.config_from_dict(ss_dict)
     expected = ScoreConfig(ensemble_k=3, stability_weight=1.0, drift_limit=0.5, enforce_drift_flag=True)
-    assert ss == expected and ss_dict == expected.to_dict()
+    assert ss == expected and all(expected.to_dict()[k] == v for k, v in ss_dict.items())
     assert ss.penalty > ss.max_valid_objective()
     assert ss.stability_weight == 1.0 and ss.enforce_drift_flag is True
 

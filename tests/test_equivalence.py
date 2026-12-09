@@ -84,7 +84,10 @@ def test_metrics_match_archived_campaign_metrics(command):
     kw = dict(min_cycles=0.0)
     a = old_metrics.run_metrics(t, V, config=OldConfig(duration_ms=9000.0, analysis_ms=6000.0, **kw))
     b = metrics.run_metrics(t, V, metrics.ScoreConfig(duration_ms=9000.0, analysis_ms=6000.0, **kw))
-    assert set(b) - set(a) == {"phase_drift_cycles", "amp_drift_frac", "drift_flag"}
+    assert set(b) - set(a) == {
+        "phase_drift_cycles", "amp_drift_frac", "drift_flag",
+        "dc_h1", "pk_asym", "h2_h1", "h3_h1", "mid_amp_ratio",
+    }
     for k in sorted(set(a) & set(b)):
         np.testing.assert_allclose(np.asarray(a[k], dtype=float) if k != "classification" else 0.0,
                                    np.asarray(b[k], dtype=float) if k != "classification" else 0.0, rtol=1e-9, atol=1e-12, err_msg=k)
