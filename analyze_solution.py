@@ -6,7 +6,7 @@
 --point  gen file [:rank]  rank by energy (0 = best); the config is the run's own run.json (next to the gen file) if present, else ScoreConfig(ensemble_k=3)
 --params JSON dict of ``model.Params`` fields ('p_' prefix allowed); config = ScoreConfig(ensemble_k=3)
 Tests (each writes <test>.csv, <test>.png; trajectories in <test>_traj.npz):
-  baseline   both commands x the K starts of the config (score.default_ics); J_c per run, J = sum over commands of the mean over starts; body at rest
+  baseline   both commands x the K starts of the config (score.default_ics); J_c per run, J via score.combine_commands over per-command IC aggregates; body at rest
   ablation   each neuron class (AS DA DB DD VD VB VA) removed in turn (clamped at rest, out of chemical and gap coupling), both commands, rest start
   pacemaker  placement minus one class (that class loses its recovery variable), both commands, rest start
   drive      I_AVA and I_AVB each x 9 log-spaced factors 0.25..4 (its own command only), rest start
@@ -387,7 +387,8 @@ def main(argv=None):
     results = analyze(params, config, tests, ends_list, a.workers, out, long_duration_ms=long_duration_ms)
     if "baseline" in results:
         b = results["baseline"]
-        info["J_baseline"] = float(sum(score.aggregate([r["J_c"] for r in b if r["command"] == c], config.ensemble_aggregate) for c in model.COMMANDS))
+        Jc = {c: score.aggregate([r["J_c"] for r in b if r["command"] == c], config.ensemble_aggregate) for c in model.COMMANDS}
+        info["J_baseline"] = score.combine_commands(Jc, config)
     info["wall_time_s"] = time.perf_counter() - t0
     (out / f"run_{'_'.join(tests)}.json").write_text(json.dumps(info, indent=1, sort_keys=True, default=str))
     print(f"done in {info['wall_time_s']:.0f} s -> {out}")
