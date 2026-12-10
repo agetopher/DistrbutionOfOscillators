@@ -115,3 +115,12 @@ sbatch --cpus-per-task=40 --mem-per-cpu=1000M --time=16:00:00 \
 rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x4_2026-12-09/ results/de_groundup_smooth_x4_2026-12-09/
 rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x10_2026-12-09/ results/de_groundup_smooth_x10_2026-12-09/
 ```
+
+### 4. Overnight 1000-gen runs (submitted 2026-12-09 night) — sync commands for tomorrow morning
+
+```bash
+cd ~/Documents/NJIT/Research/DistributionOfOscillators/Code/DistrbutionOfOscillators
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x4_2026-12-09/ results/de_groundup_smooth_x4_2026-12-09/
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x10_2026-12-09/ results/de_groundup_smooth_x10_2026-12-09/
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x10_s1_2026-12-09/ results/de_groundup_smooth_x10_s1_2026-12-09/
+```
