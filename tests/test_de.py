@@ -86,3 +86,26 @@ def test_resume_preserves_legacy_evals_header(tmp_path):
         assert row["classification"] in ("rhythm", "latched", "silent")
         assert row["unwrap_flag"] in ("True", "False")
         assert row["status"] == "ok"
+
+
+def test_parse_mutation_and_dithering_run(tmp_path):
+    import argparse
+    import json
+    import pytest
+
+    assert run_de.parse_mutation("0.5") == 0.5
+    assert run_de.parse_mutation("0.5,1.0") == (0.5, 1.0)
+    assert run_de.parse_mutation(" 0.4 , 1.2 ") == (0.4, 1.2)
+    for bad in ("-0.1", "2.0", "1.0,0.5", "0.5,0.5", "0.5,2.5", "0.1,0.2,0.3"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            run_de.parse_mutation(bad)
+
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text('{"duration_ms":3000,"analysis_ms":2000,"ensemble_k":1}')
+    out = tmp_path / "dither"
+    res = run_de.main(["--out", str(out), "--config", str(cfg), "--box", "15", "--pop", "5", "--maxiter", "1",
+                       "--mutation", "0.5,1.0", "--workers", "2", "--seed", "0"])
+    meta = json.loads((out / "run.json").read_text())
+    assert meta["args"]["mutation"] == [0.5, 1.0]
+    assert meta["args"]["box"] == 15.0
+    assert np.isfinite(res.fun)

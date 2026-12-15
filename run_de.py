@@ -150,6 +150,25 @@ class Runner:
         return E
 
 
+def parse_mutation(val):
+    """Parse ``--mutation``: a single float in [0, 2) or a 'lo,hi' dithering pair with 0 <= lo < hi <= 2."""
+    if isinstance(val, (tuple, list)):
+        parts = [float(x) for x in val]
+    else:
+        parts = [float(x.strip()) for x in str(val).split(",") if x.strip()]
+    if len(parts) == 1:
+        m = parts[0]
+        if not (0.0 <= m < 2.0):
+            raise argparse.ArgumentTypeError(f"--mutation must be in [0, 2); got {m}")
+        return m
+    if len(parts) == 2:
+        lo, hi = parts
+        if not (0.0 <= lo < hi <= 2.0):
+            raise argparse.ArgumentTypeError(f"--mutation lo,hi must satisfy 0 <= lo < hi <= 2; got {val!r}")
+        return (lo, hi)
+    raise argparse.ArgumentTypeError(f"--mutation expects a float or 'lo,hi'; got {val!r}")
+
+
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
@@ -162,7 +181,7 @@ def build_parser():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", 0)) or os.cpu_count())
     ap.add_argument("--strategy", default="rand1bin")
-    ap.add_argument("--mutation", type=float, default=0.5)
+    ap.add_argument("--mutation", type=parse_mutation, default=0.5, help="DE mutation factor: float in [0, 2) or 'lo,hi' for dithering (e.g. 0.5,1.0)")
     ap.add_argument("--recombination", type=float, default=0.7)
     return ap
 

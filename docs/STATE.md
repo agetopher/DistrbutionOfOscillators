@@ -1,35 +1,30 @@
 # State (2026-12-15)
 
 ## Current object
-**7-parameter homogeneous ceiling confirmed at 1,000 generations (`0 / 93,435` steady candidates) and `×10` gen-1000 movies complete.** Independent `×10` seeds converged to the exact same optimum (`< 0.5%` on all 7 params, `J = 1.1837 / 1.1839`), capped at `P/A = +0.177 / −0.141`. Our 90 s `duration` check caught a key safeguard: `×10` (`tau_w = 2333 ms`) exploited the `10–30 s` window with an AVB transient that collapses at `t ≈ 35 s`, whereas `×4` gen 1000 (`tau_w = 1600 ms`, `J = 1.4038`) is a genuinely steady 90 s bidirectional attractor (`0 / 24` failures). Paused briefly for Chris's final exams before unlocking the next biological mechanism.
+**Testing DE exploration strength (`pop 100`, dithered mutation `0.5,1.0`) on `×10` and `×15` boxes on Wulver**, after proving Phase 3b `×4` (`pop 20`, fixed `mutation = 0.5`) got trapped in a local minimum (`J = 1.4038` vs. Phase 3 `×4` strictly inside the box at `J_smooth = 1.3497`). Real-time (1× speed, 10 fps) 90 s videos of `×10` gen 1000 rendered for Chris's collaborator update email during finals week.
 
-## In flight
-- No active Wulver jobs, subagents, or background tasks.
-- `testing` = `5a8503c` + this state/handoff commit (local only, not pushed).
+## In flight (Wulver, submitted 2026-12-15 ~06:40)
+- `results/de_groundup_smooth_x10_pop100_2026-12-15`: `--box 10 --pop 100 --mutation 0.5,1.0 --maxiter 300 --tol 0` (`configs/score_ground_up_smooth.json`, 40 cores, 24 h walltime, ~12–14 h est.).
+- `results/de_groundup_smooth_x15_pop100_2026-12-15`: `--box 15 --pop 100 --mutation 0.5,1.0 --maxiter 300 --tol 0` (`configs/score_ground_up_smooth.json`, 40 cores, 24 h walltime, ~12–14 h est.).
+- `testing` = `35a052b` + this commit (`run_de.py` dithering support, tests, Wulver commands, STATE/HANDOFF; local only, not pushed).
 
 ## Last results (each with tested scope)
-- **Phase 3b 1,000-gen convergence (`results/phase3b_1000gen_2026-12-10/convergence.png`, 3 Wulver runs synced 2026-12-10):**
-  - `×10` seed 0: `J = 1.18369` (med `1.18371`, `std/mean 0.00000`), `G_syne 0.1102, G_syni 0.2467, G_gap 0.0258, I_AVA 9.333, I_AVB 7.433, tau_w 2333.2, g_w 1.594`.
-  - `×10` seed 1 (fresh): `J = 1.18392` (med `1.18395`, `std/mean 0.00001`), matches seed 0 to `< 0.5%` on all 7 parameters.
-  - `×4` seed 0: `J = 1.40379` (med `1.40385`), pinned at `tau_w = 1600.0` ceiling (`G_syni 0.0819, G_gap 0.0238, g_w 1.028`).
-- **Irrefutable 7-param homogeneous ceiling (`93,435` steady candidates across Phases 2 & 3b):** **`0 / 83,266`** in Phase 3b achieved both `AVB > +0.25` and `AVA < −0.25` steadily; **`0 / 93,435`** combined achieved `AVB > +0.30` and `AVA < −0.30` (widest steady pair ever seen: `(+0.250, −0.233)`).
-- **90 s `duration` check (`3` ICs × `2` cmds, `results/phase3b_1000gen_2026-12-10/{x4,x10}_s0_gen1000/`):**
-  - `×4` gen 1000: **PASS (`0/24` fails)**; AVB `+0.174 → +0.184`, AVA `−0.121 → −0.122`, `amp_drift ≤ 0.003`.
-  - `×10` gen 1000: AVA steady (`−0.141 → −0.143`, `0/12` fails), **AVB FAILS `10–90 s` (`undefined:stability`, `amp_drift 1.98`)** on all 3 ICs — around `t ≈ 35 s` one segment loses D–V alternation, `dc` triples `0.071 → 0.239`, `P/A` flips `+0.177 → −0.044`.
-- **`×10` gen-1000 `simple-worm` movies (`results/movies_2026-12-10_phase3b_1000gen/`, `K = 10`, `+ fwd / − bwd`):**
-  - `10–30 s` real-time: AVB `+0.099 L/s` zero (`str_axis 0.77`, `str_net 0.81`, turn `+2.5°/s`, ~3× straighter than Phase 3) / `+0.082` held (`str 0.59`); AVA `−0.052` zero (`str_axis 0.31`, `str_net 0.67`, `−6.3°/s`, `R = 1.52 L`) / `+0.027` held.
-  - `0–90 s` continuous: AVA loops steadily (`R = 1.52 L` zero / `0.95 L` held); AVB flattens heading after the `t ≈ 35 s` collapse (`−0.5°/s`), thrashing slowly straight (~`0.04 L/s` net vs `0.13` arc). Verified `Worm.initialise()` already starts dead-straight (`κ = 0`).
+- **Phase 3b 1,000-gen runs (`3` Wulver jobs, `83,266` steady candidates; `93,435` combined with Phase 2):**
+  - `×10` seeds 0 & 1 (`pop 40`, fixed `F = 0.5`) converged to the same basin (`J = 1.1837 / 1.1839`, `< 0.5%` on all 7 params, `P/A = +0.177 / −0.141`), **not** provably global; `0 / 93,435` explored steady candidates achieved `AVB > +0.30` and `AVA < −0.30`.
+  - **Local-minimum proof on `×4`:** Phase 3 `×4` (`G_syni 0.200, tau_w 1569`) is strictly inside `×4` and scores `J_smooth = 1.3497`, beating Phase 3b `×4` gen 1000 (`J = 1.4038`, `pop 20`).
+  - **90 s `duration` check:** `×4` gen 1000 passed (`0/24` fails, steady all 90 s); `×10` gen 1000 AVA steady (`0/12` fails), **AVB collapsed at `t ≈ 35 s`** on all 3 ICs (`tau_w = 2333 ms` transient exploit past 30 s).
+- **Real-time 90 s movies (`results/movies_2026-12-10_phase3b_1000gen/`, `10 fps`, `K = 10`):** `x10_g1000_90s_realtime_AVB_AVA_{zero,held}.mp4` (`710 KB` / `842 KB`) rendered for email sharing.
+- **DE upgrade (`run_de.py`):** added backward-compatible `parse_mutation` supporting SciPy dithering (`--mutation 0.5,1.0`); `tests/test_de.py` 5 passed (including `--box 15` + dithering).
 
 ## Next (ordered)
-1. Chris decides whether to hold the Dec 15 meeting or send a short email update (finals week).
-2. Choose the first biological degree of freedom in `src/model.py` to unlock beyond the 7-param homogeneous baseline (keeping `score_ground_up_smooth.json` + guarding against the `tau_w > 2 s` transient exploit).
+1. Sync `x10_pop100` and `x15_pop100` when Wulver jobs finish (`docs/wulver_ground_up_commands.md` Phase 3c), check whether larger pop + dithering + `×15` escapes the `1.1837` basin or `|P/A| ≈ 0.25` ceiling, and **run 90 s `duration` immediately** (`×15` allows `tau_w` up to `6000 ms`).
+2. After finals + collaborator feedback, unlock the first biological mechanism in `src/model.py` (decoupled gap junctions & motifs vs. proprioception vs. smooth `drive_gradient`) using the upgraded `pop 100` + dithered DE and a slow-`tau_w` transient guard.
 3. **[For Vault — Winter Break]** Signal-processing & slender-body mechanics study plan (`docs/HANDOFF.md` `2026-12-08 11:00`).
 
 ## Decisions waiting for Chris
-- Which biological mechanism to unlock next: **(a)** decoupled `G_gap_intra`/`G_gap_inter` + 4 inter-segment gap motifs (`w_ASVA_1/2, w_DBDB, w_VBDB`), **(b)** proprioception (`g_B, g_A, tau_b`), or **(c)** smooth `drive_gradient`.
-- Guard against slow-`tau_w` transients: cap `tau_w ≤ 1600 ms` (`×4` bound) or shift analysis window to `20–40 s` / `30–50 s`.
-- Optional: add a 1 s curvature ramp-in (or true `t = 0` straight frame) to future movies to remove the step-1 mid-cycle snap.
+- After `x10_pop100` & `x15_pop100` land (and collaborator email replies): which biological mechanism to unlock next (`G_gap` motifs vs. proprioception vs. `drive_gradient`) and how to guard against `tau_w > 2 s` transients.
 
 ## Caveats to remember
 - `src/body.py` returns `+ = commanded direction`; always convert AVA sign so `+ = forward (head-first)` and `− = backward (tail-first)` in summaries/plots/movies.
-- Always run 90 s `duration` alongside 30 s `baseline` — slow `tau_w > 2 s` can hide a collapse just past `t = 30 s`.
+- Always run 90 s `duration` on finalists — especially on `×15` (`tau_w` up to `6000 ms`).
+- DE cannot prove global optimality; report multi-seed agreement and candidate counts honestly as empirical exploration.

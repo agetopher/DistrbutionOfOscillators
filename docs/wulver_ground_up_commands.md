@@ -124,3 +124,49 @@ rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_s
 rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x10_2026-12-09/ results/de_groundup_smooth_x10_2026-12-09/
 rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x10_s1_2026-12-09/ results/de_groundup_smooth_x10_s1_2026-12-09/
 ```
+
+
+---
+
+## Phase 3c: Larger Population + Dithered Mutation (`×10` and `×15`, `pop 100`, 2026-12-15)
+
+Addresses the premature local-minimum collapse seen on `×4` (`pop 20`, fixed `mutation = 0.5`) by running SciPy-standard exploration (`pop = 100 ≈ 14×D`, dithered `--mutation 0.5,1.0`, `300` gens = `30,100` candidates per run) on both `×10` and `×15` boxes (`configs/score_ground_up_smooth.json`).
+*(Note: `×15` widens `tau_w` up to `6000 ms`, so always validate finalists with the 90 s `duration` check when they land.)*
+
+### 1. On the Mac: sync updated `run_de.py` (supports `--mutation 0.5,1.0`) to Wulver
+
+```bash
+cd ~/Documents/NJIT/Research/DistributionOfOscillators/Code/DistrbutionOfOscillators
+rsync -av run_de.py cba25@wulver.njit.edu:/project/diekman/cba25/doo/
+```
+
+### 2. On Wulver: verify `--mutation 0.5,1.0` parses, then submit both `pop 100` runs
+
+```bash
+cd /project/diekman/cba25/doo && mkdir -p logs
+python run_de.py --help | grep -A1 -- --mutation
+```
+
+Submit **`×10` (`pop 100`, `300 gens`, ~12–14 h on 40 cores)**:
+
+```bash
+sbatch --cpus-per-task=40 --mem-per-cpu=1000M --time=24:00:00 \
+  scripts/wulver_de.sh results/de_groundup_smooth_x10_pop100_2026-12-15 \
+  --config configs/score_ground_up_smooth.json --box 10 --pop 100 --mutation 0.5,1.0 --maxiter 300 --tol 0
+```
+
+Submit **`×15` (`pop 100`, `300 gens`, ~12–14 h on 40 cores)**:
+
+```bash
+sbatch --cpus-per-task=40 --mem-per-cpu=1000M --time=24:00:00 \
+  scripts/wulver_de.sh results/de_groundup_smooth_x15_pop100_2026-12-15 \
+  --config configs/score_ground_up_smooth.json --box 15 --pop 100 --mutation 0.5,1.0 --maxiter 300 --tol 0
+```
+
+### 3. On the Mac: sync results back when done
+
+```bash
+cd ~/Documents/NJIT/Research/DistributionOfOscillators/Code/DistrbutionOfOscillators
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x10_pop100_2026-12-15/ results/de_groundup_smooth_x10_pop100_2026-12-15/
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_groundup_smooth_x15_pop100_2026-12-15/ results/de_groundup_smooth_x15_pop100_2026-12-15/
+```
