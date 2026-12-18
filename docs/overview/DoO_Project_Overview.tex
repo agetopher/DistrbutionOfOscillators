@@ -1,0 +1,376 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+% --- Editable Document Metadata (update these on each revision) ---
+\newcommand{\DocDate}{2026-12-17}
+\newcommand{\DocVersion}{v1.1}
+\newcommand{\DocBranch}{testing}
+\newcommand{\DocCommit}{8d46634+}
+% ------------------------------------------------------------------
+
+\definecolor{Primary}{HTML}{16323F}
+\definecolor{Accent}{HTML}{1B7A8C}
+\definecolor{Muted}{HTML}{5C6B73}
+\definecolor{BoxBg}{HTML}{F4F7F8}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=Primary,
+  urlcolor=Accent,
+  pdftitle={Distribution of Oscillators (DoO) -- Project Overview (\DocDate)},
+  pdfauthor={Christopher Agesen}
+}
+
+\titleformat{\section}{\large\bfseries\color{Primary}}{\thesection.}{0.6em}{}[\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{Accent}}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\setlist[itemize]{leftmargin=1.4em, itemsep=2.5pt, topsep=3pt}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=2.5pt, topsep=3pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{Muted}Distribution of Oscillators (DoO) --- Living Project Overview}
+\fancyhead[R]{\small\color{Muted}Updated \DocDate\ (\DocVersion)}
+\fancyfoot[C]{\small\color{Muted}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newsavebox{\calloutbox}
+\newenvironment{callout}[1]{%
+  \par\vspace{5pt}\noindent
+  \begin{lrbox}{\calloutbox}%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+    \textbf{\color{Primary}#1}\par\vspace{3pt}\small
+}{%
+    \end{minipage}%
+  \end{lrbox}%
+  \fcolorbox{Accent!40}{BoxBg}{\usebox{\calloutbox}}%
+  \par\vspace{6pt}
+}
+
+\begin{document}
+
+% === Title Header ===
+\begin{center}
+  {\LARGE\bfseries\color{Primary} Distribution of Oscillators (DoO)}\\[4pt]
+  {\large\color{Accent} Living Project Overview, Chronology, Model Specification \& Current Status}\\[6pt]
+  {\small\color{Muted}
+    Lead Researcher: Christopher Agesen (NJIT) \quad|\quad
+    Snapshot Date: \textbf{\DocDate} (\DocVersion) \quad|\quad
+    Repo Branch: \texttt{\DocBranch} (\texttt{\DocCommit})
+  }
+\end{center}
+
+\begin{callout}{Executive Snapshot --- Where We Stand on \DocDate}
+\begin{itemize}
+  \item \textbf{Core question:} Can a spatially homogeneous 6-segment (102-cell) \textit{C.~elegans} ventral-nerve-cord network generate steady, bidirectional travelling waves (dorsoventral antiphase under both AVB forward and AVA backward commands) that drive fast, straight crawling in the \texttt{simple-worm} elastic-rod body model --- and if not, what minimal biological mechanism unlocks bidirectional locomotion?
+  \item \textbf{Major milestone achieved:} We grounded our scoring function in a 61-run \texttt{simple-worm} wave-physics study, built and verified a cliff-free 3-layer objective (\texttt{configs/score\_ground\_up\_smooth.json}), and ran 1,000-generation Differential Evolution (DE) sweeps on NJIT's Wulver HPC cluster.
+  \item \textbf{7-parameter homogeneous ceiling (empirical, loophole closed):} Across \textbf{125,829} steady candidates explored in Phases 2, 3b, and 3c (spanning $\times 4$, $\times 10$, and $\times 15$ boxes, up to $\text{pop}=100$ with mutation dithering), \textbf{zero} homogeneous 7-parameter networks achieved steady full-span waves in both directions simultaneously ($\text{AVB} > +0.30$ and $\text{AVA} < -0.30$). Individual steady full-span forward (up to $+1.18$) and backward (down to $-1.75$) waves are found readily, but demand opposite inhibition ($G_{\text{syni}}$), gap-junction ($G_{\text{gap}}$), and recovery-slope ($g_w$) regimes.
+  \item \textbf{Critical methodological catches:} (1) A 90-second stability check caught the Phase 3b $\times 10$ gen-1000 optimum ($\tau_w = 2.33\text{ s}$) exploiting the 30-second scoring horizon: its AVB wave collapses around $t \approx 35\text{ s}$ on all 3 starts, whereas Phase 3c $\times 10$ $\text{pop}=100$ ($\tau_w = 1.74\text{ s}$) and $\times 4$ gen 1000 ($\tau_w = 1.60\text{ s}$) hold steady for all 90\,s. (2) Auditing DE proved Phase 3b $\times 4$ ($\text{pop}=20$, fixed $F=0.5$) got stuck in a local minimum ($J = 1.4038$ vs.\ $1.3497$ strictly inside $\times 4$).
+  \item \textbf{Phase 3c completed (2026-12-17):} Both SciPy-standard $\text{pop}=100$ ($\approx 14D$, dithered $F \in [0.5, 1.0]$, 300 gens) runs on $\times 10$ ($J=1.331$) and $\times 15$ ($J=1.432$) funneled directly into the same central valley with \textbf{0/24 90\,s failures} each. Notably, $\times 10$ $\text{pop}=100$ gen 300 is our first rock-solid 90\,s limit cycle crawling the right way in both directions under \emph{both} boundary extensions ($70\text{--}90\text{ s}$: $+0.030/-0.039\text{ L/s}$ \texttt{held}; $+0.062/-0.100\text{ L/s}$ \texttt{zero}), though still capped at $P/A \approx \pm 0.18$. We are now ready to unlock the next biological mechanism.
+\end{itemize}
+\end{callout}
+
+\tableofcontents
+\vspace{6pt}
+
+% ==============================================================================
+\section{Project Goal, Biological Model \& Architecture}
+% ==============================================================================
+
+\subsection{Scientific Motivation}
+The Distribution of Oscillators (DoO) project studies how coordinated undulatory locomotion emerges from the ventral nerve cord (VNC) circuit of \textit{Caenorhabditis elegans}. Rather than assuming a single head pacemaker, every body segment contains a repeating microcircuit capable of intrinsic oscillation. We seek synaptic, gap-junction, command-drive, and recovery parameters that produce:
+\begin{enumerate}
+  \item \textbf{Dorsoventral (D--V) antiphase oscillation} in every segment (dorsal and ventral muscles half a cycle apart, $|\phi_{\text{DV}} - 0.5| \approx 0$);
+  \item \textbf{Bidirectional travelling waves} controlled solely by switching the command interneuron drive: \textbf{AVB} produces a head-to-tail wave (positive phase span $P/A > 0$, forward head-first crawling) and \textbf{AVA} produces a tail-to-head wave (negative phase span $P/A < 0$, backward tail-first crawling);
+  \item \textbf{Steady, robust, physically effective crawling} when the resulting muscle signals drive the continuous viscoelastic rod model \texttt{simple-worm}.
+\end{enumerate}
+
+\subsection{Network Anatomy \& Provenance}
+The model (\texttt{src/model.py}) contains \textbf{102 cells} arranged into \textbf{6 identical repeating segments} ($s = 0$ head to $s = 5$ tail, 17 cells per segment) and \textbf{9 cell classes}:
+\begin{itemize}
+  \item \textbf{7 neuron classes (11 motor neurons per segment, 66 neurons total):} \texttt{AS}, \texttt{DA}, \texttt{DB}, \texttt{DD}, \texttt{VD}, \texttt{VB}, \texttt{VA} (classes 1--7).
+  \item \textbf{2 muscle classes (6 muscles per segment, 36 muscles total):} 3 dorsal muscles (class 8) and 3 ventral muscles (class 9) per segment, forming 18 anatomical D--V muscle pairs spanning $u \in [0.15, 0.85]$ of body length (Haspel \& O'Donovan 2011; head/neck muscles anterior to $0.15\,L$ and tail posterior to $0.85\,L$ are outside the VNC unit).
+  \item \textbf{Connectivity matrices (\texttt{data/}):} Collaborators' 2023 11-MN repeating-unit connectome (row = postsynaptic, column = presynaptic). Inter-segment links connect nearest-neighbour segments via excitatory chemical synapses (descending \texttt{AS$\to$DD}, \texttt{DB$\to$DD}, \texttt{VB$\to$DD}; ascending \texttt{VA$\to$DD}, \texttt{AS/DA$\to$muscle}; no inhibitory inter-segment synapses) and 7 ohmic gap junctions per boundary, including cross-class ``diagonal'' pairs \texttt{VB($s$)--DB($s+1$)} and \texttt{AS($s$)--VA($s+1$)}.
+  \item \textbf{Provenance:} The single-cell membrane nonlinearity $f(V)$ and passive constants come from Yuval's thesis (collaborator's former student). The slow recovery current $w$ (with slope $g_w$, formerly $\beta$, and time constant $\tau_w$) was added by Chris to prevent the network from latching fully depolarized under weak inhibition.
+\end{itemize}
+
+\subsection{Governing Equations (\texttt{src/model.py})}
+Units are $\text{mV}$, $\text{pA}$, $\text{nS}$, $\text{pF}$, and $\text{ms}$. Each neuron $i$ (classes 1--7) obeys:
+\begin{align}
+  C\,\frac{dV_i}{dt} &= g\,f(V_i) - w_i - I_{\text{exc},i} - I_{\text{inh},i} - I_{\text{gap},i} + I_{\text{cmd},i} \; (+ I_{\text{prop},i}), \\
+  \tau_w\,\frac{dw_i}{dt} &= g_w\,\max(V_i - T,\, 0) - w_i,
+\end{align}
+with piecewise-quadratic membrane current $f(V)$ defined by rest $L = -70\text{ mV}$, threshold $T = -45\text{ mV}$, plateau $H = -35\text{ mV}$, $C = 7.0\text{ pF}$, $g = 1.0\text{ nS}$, and slopes $(m_1, m_2, m_3, m_4) = (0.7,\; 1/81,\; -1/30,\; 0.17)$:
+\[
+  f(V) = \begin{cases}
+    m_1(L - V), & V < L,\\
+    m_2(V - L)(V - T), & L \le V < T,\\
+    m_3(V - H)(V - T), & T \le V \le H,\\
+    m_4(H - V), & V > H.
+  \end{cases}
+\]
+Muscles (classes 8--9) are \textbf{passive} ($w_i \equiv 0$, $C\dot{V}_i = g m_1(L - V_i) - I_{\text{exc},i} - I_{\text{inh},i} - I_{\text{gap},i}$). Graded chemical synapses use $s_\infty(V) = \big(1 + \exp(-k_{\text{syn}}(V - V_{\text{th}}))\big)^{-1}$ with $k_{\text{syn}} = 0.25\text{ mV}^{-1}$, $V_{\text{th}} = -52\text{ mV}$, $E_{\text{exc}} = 0\text{ mV}$, and $E_{\text{inh}} = -100\text{ mV}$:
+\[
+  I_{\text{exc},i} = G_{\text{syne}}\!\left(\sum_j A^{\text{exc}}_{ij}\, s_\infty(V_j)\right)\!(V_i - E_{\text{exc}}),\quad
+  I_{\text{inh},i} = G_{\text{syni}}\!\left(\sum_j A^{\text{inh}}_{ij}\, s_\infty(V_j)\right)\!(V_i - E_{\text{inh}}),
+\]
+\[
+  I_{\text{gap},i} = \sum_j G^{\text{gap}}_{ij}\,(V_i - V_j).
+\]
+\textbf{Command drives:} Under \textbf{AVB}, $I_{\text{AVB}}$ drives \texttt{AS}, \texttt{DB}, \texttt{VB}. Under \textbf{AVA}, $I_{\text{AVA}}$ drives \texttt{AS}, \texttt{DA}, \texttt{VA}.
+
+\subsection{Parameter Space: 7 Searched Baseline Knobs vs.\ Built-In Extensions}
+Table~\ref{tab:params} lists the 7 parameters varied in the homogeneous baseline searches (\texttt{run\_de.py}, searched in log space around defaults with $g_w \ge 1.0$). All additional biological mechanisms already implemented and tested in \texttt{src/model.py} are held at their neutral defaults during the homogeneous baseline:
+\begin{itemize}
+  \item \textbf{Decoupled gap junctions \& motifs:} \texttt{G\_gap\_intra} vs.\ \texttt{G\_gap\_inter} (currently tied to one shared \texttt{G\_gap}), plus 4 inter-segment motif weights (\texttt{w\_ASVA\_1}, \texttt{w\_ASVA\_2}, \texttt{w\_DBDB}, \texttt{w\_VBDB}, default $1.0$) and sparse per-pair \texttt{gap\_weights}.
+  \item \textbf{Proprioception:} stretch-receptor state $\tau_b \dot{\kappa}_s = (D_s - V_s) - \kappa_s$ feeding back posteriorly to \texttt{DB/VB} ($g_B$) and anteriorly to \texttt{DA/VA} ($g_A$), with optional command \texttt{gating} (currently off: $g_B = g_A = 0$).
+  \item \textbf{Spatial drive gradient:} segment-$s$ command scaling $1 + \text{drive\_gradient}\cdot s$ (\texttt{raw} or \texttt{mean\_preserving}; currently $0.0$).
+  \item \textbf{Pacemaker placement \& ablation:} \texttt{placement} controls which neuron classes carry $w$ (default all 7); \texttt{ablate} clamps specified classes/cells at rest and cuts their links (default none).
+\end{itemize}
+
+\begin{table}[ht]
+\centering
+\small
+\caption{The 7 free homogeneous baseline parameters and search boxes in \texttt{run\_de.py} (log-uniform boxes: $\text{default}/B$ to $\text{default}\times B$, with $g_w$ floored at $1.0$).}
+\label{tab:params}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Parameter & Units & Default & $\times 4$ box & $\times 10$ box & $\times 15$ box (Phase 3c) \\
+\midrule
+$G_{\text{syne}}$ & nS & $0.07$ & $[0.0175,\, 0.28]$ & $[0.007,\, 0.70]$ & $[0.0047,\, 1.05]$ \\
+$G_{\text{syni}}$ & nS & $0.05$ & $[0.0125,\, 0.20]$ & $[0.005,\, 0.50]$ & $[0.0033,\, 0.75]$ \\
+$G_{\text{gap}}$ (intra = inter) & nS & $0.03$ & $[0.0075,\, 0.12]$ & $[0.003,\, 0.30]$ & $[0.0020,\, 0.45]$ \\
+$I_{\text{AVA}}$ & pA & $3.0$ & $[0.75,\, 12.0]$ & $[0.30,\, 30.0]$ & $[0.20,\, 45.0]$ \\
+$I_{\text{AVB}}$ & pA & $2.5$ & $[0.625,\, 10.0]$ & $[0.25,\, 25.0]$ & $[0.167,\, 37.5]$ \\
+$\tau_w$ & ms & $400.0$ & $[100,\, 1600]$ & $[40,\, 4000]$ & $[26.7,\, 6000]$ \\
+$g_w$ & nS & $1.03$ & $[1.00,\, 4.12]$ & $[1.00,\, 10.3]$ & $[1.00,\, 15.45]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================================
+\section{Simulation, Mechanical Body \& Analysis Pipeline}
+% ==============================================================================
+
+\subsection{Canonical ODE Protocol (\texttt{src/simulate.py})}
+Every simulation integrates the sparse analytic Jacobian ODE system using SciPy's stiff \texttt{BDF} solver with \texttt{rtol = 1e-6}, \texttt{atol = 1e-8}, \texttt{max\_step = 2.5 ms}, sampling every $10\text{ ms}$, for $30\text{ s}$ (default analysis window: last $20\text{ s}$, i.e.\ $10\text{--}30\text{ s}$), with BLAS forced to 1 thread for reproducibility. Optimization evaluates $K = 3$ initial conditions per command: exact rest ($V=-70\text{ mV}, w=0$) plus two seeded random perturbations (\texttt{rand1}, \texttt{rand2}).
+
+\subsection{Mechanical Body Readout: \texttt{simple-worm} (\texttt{src/body.py})}
+To test whether fictive neural waves actually move a worm, muscle voltages are fed open-loop into Tom Ranner's FEniCS viscoelastic rod model \texttt{simple-worm} ($N_{\text{rod}} = 95$ nodes, $\Delta t = 0.05\text{ s}$, $1\text{ rod time unit} = 1\text{ s}$, resistive force drag anisotropy $K = C_n / C_t = 10$ for agar):
+\begin{itemize}
+  \item \textbf{18-muscle-pair mapping:} Raw (un-detrended) $D_j - V_j$ at the 18 anatomical muscle positions $u_j = 0.15 + 0.70(j + 0.5)/18$ is interpolated onto the 95 rod nodes by a natural cubic spline and normalized to worm-like peak curvature $\max|\alpha| = 6.3\,L^{-1}$ (derived from Shen et al.\ 2011 crawling kinematics).
+  \item \textbf{Boundary extensions (\texttt{ends}):} Because the VNC spans $0.15\text{--}0.85\,L$, \texttt{ends="held"} (default) extends the end-muscle values flat across the unmodeled head and tail; \texttt{ends="zero"} holds head and tail straight ($\alpha = 0$ outside $[0.15, 0.85]$) and is always recorded alongside.
+  \item \textbf{Starting posture:} Verified directly that \texttt{Worm.initialise()} begins as a completely straight horizontal rod ($x \in [0, 1],\, y = z = \kappa = 0$).
+  \item \textbf{Rhythm guard:} \texttt{analyze\_solution.py} runs \texttt{simple-worm} only on valid rhythmic runs (skipping silent/latched/failed rows as \texttt{body\_skipped} so rescaling noise to $6.3\,L^{-1}$ never produces fake speeds).
+  \item \textbf{Sign convention (critical):} Internally, \texttt{src/body.py} reports speed as positive in the \emph{commanded} direction. In \textbf{all reports, tables, plots, and movies} since 2026-12-08, we convert AVA's sign so that \textbf{$+$ always means forward (head-first)} and \textbf{$-$ always means backward (tail-first)}, matching $P/A$.
+\end{itemize}
+
+\subsection{Standard Stress-Test Battery (\texttt{analyze\_solution.py})}
+Any candidate solution can be put through six automated tests: (1) \texttt{baseline} ($30\text{ s}$, 3 starts + body), (2) \texttt{duration} ($90\text{ s}$, 3 starts, windows $10\text{--}30$, $40\text{--}60$, $70\text{--}90$, and $10\text{--}90\text{ s}$ + late body), (3) \texttt{ablation} (removing each neuron class), (4) \texttt{pacemaker} (removing $w$ from each class), (5) \texttt{drive} (scaling $I_{\text{AVA}}/I_{\text{AVB}}$ across $0.25\times\text{--}4\times$), and (6) \texttt{viscosity} ($K = 1.5\text{--}10$, water to agar), plus realized body-curvature kymograms (\texttt{scripts/body\_kymograms.py}).
+
+% ==============================================================================
+\section{Chronology of Work Done (October -- December 2026)}
+% ==============================================================================
+
+\subsection{October 2026: Core Rewrite, Reference Audit \& Scope Lock}
+\begin{itemize}
+  \item \textbf{Model provenance \& meeting follow-ups (Oct 6--17):} Established summed per-segment $D - V$ readout (sum of 3 dorsal muscles minus sum of 3 ventral muscles), renamed recovery slope $\beta \to g_w$, set rhythm amplitude floor \texttt{rhythm\_pp\_mv = 15 mV}, and swept $E_{\text{inh}} \in \{-50, -85, -100, -150\}\text{ mV}$.
+  \item \textbf{Reference discovery (Oct 17 \& 27):} The default whole-network AVB control is a rock-solid reference with $P/A = -0.2557\text{ cycles}$ --- meaning \emph{tail leads} (the wrong direction for forward crawling!). By contrast, canonical AVA is irregular and window-dependent ($-0.212$ at 30\,s vs.\ $-0.050$ at 90\,s) and must be treated as an ensemble rather than a single number.
+  \item \textbf{Core rewrite (Oct 17):} Collapsed $\sim 20.5\text{k}$ lines of exploratory scripts into a clean $\sim 1.9\text{k}$-line core (\texttt{src/model.py}, \texttt{simulate.py}, \texttt{metrics.py}, \texttt{score.py}, \texttt{run\_campaign.py}) with a sparse analytic Jacobian, running \textbf{$\sim 2.5\times$ faster} ($\sim 6\text{ s}$ per 30\,s run on Mac) while matching the archived model to $10^{-10}$.
+  \item \textbf{First-round campaign scope (Oct 27):} Locked the first HPC campaign to the 7 homogeneous parameters in Table~\ref{tab:params}, with all other model extensions off.
+\end{itemize}
+
+\subsection{November 2026: First Wulver DE Runs, Body Mapping \& the Score--Locomotion Gap}
+\begin{itemize}
+  \item \textbf{DE runner \& Wulver environment (Nov 3):} Built \texttt{run\_de.py} (vectorized SciPy DE over 40 cores, $K=3$ starts, checkpoint/resume) and portable Conda environment \texttt{environment-doo.yml} (\texttt{doo}). Verified \texttt{simple-worm} locally and finalized the 18-muscle-pair anatomical mapping over $0.15\text{--}0.85\,L$ with \texttt{ends="held"} default and \texttt{"zero"} alongside (fixing an earlier 6-segment spline overshoot that had halved crawling speed).
+  \item \textbf{Phase 1 default-weight DE (Nov 4--9):} Early $\times 4$ gen 100 ($J = 1.324$) crawled both ways ($+0.076$ forward / $-0.079\text{ L/s}$ backward on \texttt{held}, $\sim 30\%$ of real \textit{C.~elegans} speed $0.26\text{ L/s}$). However, continuing to gen 200--300 dropped the fictive score to $J = 1.042$ while making crawling \emph{3$\times$ slower} ($+0.025 / -0.045\text{ L/s}$), and $\times 10$ gen 200 ($J = 1.770$) stalled in a bursting regime that barely moved.
+  \item \textbf{Even weights \& viscosity sweep (Nov 30):} Re-scoring and re-running DE with equal weights $(1,1,1,1,1)$ proved the score--locomotion gap was \emph{not} a weighting artefact. A viscosity sweep ($K = 1.5\text{--}10$) showed fixed open-loop patterns slow $15\text{--}30\times$ from agar to water ($<0.006\text{ L/s}$ at $K=1.5$). Merged \texttt{analysis-pipeline} (\texttt{8cff2d5}) with the rhythm guard into \texttt{testing}.
+\end{itemize}
+
+\subsection{December 1, 2026: Mechanistic Dissection, Harmonic Aliasing \& Collaborator Criteria}
+\begin{itemize}
+  \item \textbf{6-segment harmonic aliasing discovery:} The even-weight $\times 10$ best ($J=0.257$) hit worm-like forward span $P/A = +1.53$ yet \emph{backed up} in \texttt{simple-worm} ($-0.013\text{ L/s}$). Decomposition proved why: at $P/A \approx 1.5$ over 6 segments ($\sim 0.30$ cycles/step), strong 2nd harmonics ($0.66\times H_1$) have a step of $0.60 \equiv -0.40$ cycles --- aliasing \emph{tail-to-head} and outpushing the forward fundamental.
+  \item \textbf{In-depth mechanism of $\times 4$ gen 100 \& gen 300:} Every segment is an intrinsic local oscillator ($0.40\text{--}0.45\text{ Hz}$ when isolated). Travelling waves are generated by the two cross-class inter-segment gap junctions (\texttt{VB--DB} and \texttt{AS--VA}), with descending chemical links (\texttt{AS$\to$DD}) needed for forward locking in gen 100. Backward crawling survives $\pm 10\%$ perturbations to every parameter, whereas forward crawling sits on a knife-edge (breaks under $\pm 10\%$ changes in $G_{\text{syne}}$, $I_{\text{AVB}}$, or $g_w$, and $\sim 25\%$ of random starts slip out of lock).
+  \item \textbf{Collaborator meeting (Dec 1) --- four guiding criteria:} (1) converge the wider $\times 10$ homogeneous search; (2) add a temporal-stability / steady-state term to the loss; (3) generate realized body-curvature kymograms from \texttt{simple-worm}; (4) hold off on added spatial complexity unless stable, robust homogeneous solutions fail to appear.
+\end{itemize}
+
+\subsection{December 5--7, 2026: Steady-State Metric, Phase 1 Converged \& Phase 2 Steady DE}
+\begin{itemize}
+  \item \textbf{Steady-state metric \& body kymograms (Dec 5, merged \texttt{f811448}):} Added sliding-window \texttt{phase\_drift\_cycles}, midpoint \texttt{amp\_drift\_frac}, \texttt{drift\_flag}, 90\,s \texttt{duration} tests, and realized rod curvature $\kappa(u,t)$ kymograms. A 90\,s check showed even $\times 4$ gen 100 drifts out of lock after 30\,s ($2.61$ cycles over $10\text{--}90\text{ s}$).
+  \item \textbf{Phase 1 converged (Dec 7):} Resuming old runs to gen 900 ($\times 4$, $J = 0.746$) gave our fastest forward crawl at $70\text{--}90\text{ s}$ ($+0.083\text{ L/s}$, straightness $0.70$), but AVA broke after 30\,s; $\times 10$ converged at gen 731 ($J = 1.480$) inside a slow-bursting harmonic cheat automatically caught by the new steady-state metric.
+  \item \textbf{Phase 2 steady-state DE (Dec 7):} Adding stability succeeded completely on 90\,s stability (\textbf{0/48 failures} across $\times 4$ and $\times 10$). In particular, $\times 10$ steady ($J = 0.731$) produced a clockwork 90\,s forward limit cycle ($P/A = +1.456$, $R^2 = 0.999993$, $\text{UI}=0.0013$, drift $0.001$). \emph{Yet it still crawled backward under AVB and had a tiny locked AVA ($P/A = -0.149$)}, proving the old loss itself had four structural flaws: overscaled $P/A$ bands, unpenalized DC offset and peak asymmetry, additive command summation (allowing AVA to be sacrificed), and no wrong-sign step penalty.
+\end{itemize}
+
+\subsection{December 7--8, 2026: 61-Run \texttt{simple-worm} Mechanics Study}
+Before redesigning the loss, we ran \textbf{61 controlled synthetic-wave simulations} in \texttt{simple-worm} (\texttt{docs/analysis/2026-12-07\_simple\_worm\_mechanics/}) to establish what physically drives fast, straight crawling on our 6-segment ($0.583\,L$ center-to-center) body geometry:
+\begin{enumerate}
+  \item \textbf{Scaled wavelength matters $4\times$:} Crawling speed peaks at $|P/A| = 0.60\text{--}0.90\text{ cycles}$ ($+0.218\text{ L/s}$ forward, $-0.214\text{ L/s}$ backward, straightness $0.99$) because 6 segments span $0.583\,L$, not $1.0\,L$. Forcing full-worm spans ($1.24\text{--}1.63$) onto 6 segments cuts speed by $4\times$ and triggers Nyquist harmonic aliasing.
+  \item \textbf{DC offset and zero-mean peak asymmetry cause circling:} Even a $5\text{--}10\%$ DC offset ($\text{dc}/H_1$) or a zero-mean $\cos(2\theta)$ peak asymmetry bends straight paths into tight circles; by contrast, symmetric odd harmonics ($H_3$ plateaus) and antisymmetric sawtooths ($\sin 2\theta$) crawl straight at $>85\%$ speed.
+  \item \textbf{Tail jumps \& wrong-sign steps destroy thrust:} A single reversed step or large step jump degrades net displacement even when $R^2$ looks acceptable.
+\end{enumerate}
+We also organized \texttt{docs/meetings/} by date, created the project terminology reference \texttt{docs/GLOSSARY.md}, and built the 13-slide loss-redesign deck (\texttt{docs/meetings/2026-12-08/2026-12-08\_loss\_redesign.pptx}).
+
+\subsection{December 9--10, 2026: Ground-Up 3-Layer Loss (Phase 3), Smooth UI (Phase 3b) \& 1,000-Gen Runs}
+\begin{itemize}
+  \item \textbf{Phase 3 (Dec 9, merged \texttt{14bbbd2}):} Implemented, adversarially reviewed (0 critical/high issues; 93/93 tests passing with \texttt{DOO\_SLOW=1}), and ran 300-gen $\times 4$ and $\times 10$ Wulver DE sweeps under the new 3-layer loss. Phase 3 eliminated all Phase 2 waveform defects ($\text{dc}/H_1 \le 0.10$, $\text{pk\_asym} \le 0.08$, 0/24 90\,s failures) and delivered our \textbf{first 90\,s steady bidirectional crawler} ($\times 10$ \texttt{ends="zero"}: $+0.100$ forward / $-0.088\text{ L/s}$ backward). Full-90\,s continuous movies showed fast arc speeds ($0.16\text{--}0.23\text{ L/s}$, up to 87\% of worm speed) locked onto steady circles ($R = 1.2\text{--}2.8\,L$) due to shared dorsal bias from dorsal-only \texttt{AS} + short $P/A$.
+  \item \textbf{Cliff fix $\to$ Phase 3b smooth UI (Dec 9, merged \texttt{cdc1c7f}):} Phase 3 parked both runs at $|P/A| = 0.199$ because the hard \texttt{ui\_pa\_floor = 0.20} created a $+0.34$ discontinuous penalty cliff. Replacing it with cliff-free \texttt{ui\_gate = "smooth"} (\texttt{ui\_pa\_floor = 0.45}) removed the cliff monotonically.
+  \item \textbf{Phase 3b 1,000-gen runs (Dec 9--10):} Ran 3 jobs to 1,000 generations ($\times 4$ seed 0, $\times 10$ seed 0, and fresh $\times 10$ seed 1):
+  \begin{itemize}
+    \item Both independent $\times 10$ runs ($\text{pop}=40$) converged to the \textbf{exact same 7-parameter basin} ($<0.5\%$ agreement on all 7 parameters: $J = 1.1837$ vs.\ $1.1839$, $P/A = +0.177 / -0.141$).
+    \item Across \textbf{83,266} steady candidates in Phase 3b (\textbf{93,435} combined with Phase 2), \textbf{zero} achieved both $\text{AVB} > +0.30$ and $\text{AVA} < -0.30$ steadily (widest steady pair: $(+0.250, -0.233)$). Single-direction full-span waves do exist in the same scan, but pull in opposite directions: steady AVB $+0.75$ (\texttt{g52m25}) needs high $G_{\text{syni}} = 0.349$, low $G_{\text{gap}} = 0.022$, low $g_w = 1.07$, whereas steady AVA $-1.31$ (\texttt{g55m26}) needs low $G_{\text{syni}} = 0.144$, $2\times$ higher $G_{\text{gap}} = 0.043$, and $2\times$ higher $g_w = 1.96$.
+    \item \textbf{90\,s transient exploit catch:} On $10\text{--}30\text{ s}$, $\times 10$ gen 1000 crawled $\sim 3\times$ straighter than Phase 3 (AVB $+0.099\text{ L/s}$ zero, $\text{str}_{\text{axis}}=0.77$, $\text{str}_{\text{net}}=0.81$, turn $+2.5^\circ/\text{s}$; AVA $-0.052\text{ L/s}$ zero, $-6.3^\circ/\text{s}$). However, our 90\,s \texttt{duration} test caught $\times 10$ AVB \textbf{collapsing around $t \approx 35\text{ s}$} on all 3 starts (1 segment loses alternation, $\text{dc}/H_1$ triples $0.071 \to 0.239$, $P/A$ flips to $-0.044$, $10\text{--}90\text{ s}$ fails \texttt{undefined:stability}) because slow $\tau_w = 2333\text{ ms}$ delayed the transient past 30\,s. Meanwhile $\times 4$ gen 1000 ($\tau_w = 1600\text{ ms}$, $J=1.4038$) stayed completely steady over all 90\,s (0/24 failures).
+  \end{itemize}
+\end{itemize}
+
+\subsection{December 15--17, 2026: DE Audit, Local-Minimum Proof \& Phase 3c ($\text{pop}=100$, $\times 10$ / $\times 15$)}
+\begin{itemize}
+  \item \textbf{DE local-minimum proof (Dec 15):} Re-scoring Phase 3's $\times 4$ point under \texttt{score\_ground\_up\_smooth.json} gave $J_{\text{smooth}} = 1.3497$ strictly inside the $\times 4$ box --- beating Phase 3b $\times 4$ gen 1000 ($J = 1.4038$). Auditing \texttt{run\_de.py} identified the cause: $\text{pop}=20$ ($<3D$) plus fixed scalar \texttt{mutation = 0.5} (no dithering) collapsed diversity too early against the flat $J = 1000$ Layer 1 failure wall. Moreover, $\times 10$'s optimum lies outside $\times 4$ on both $G_{\text{syni}}$ ($0.246 > 0.20$) and $\tau_w$ ($2333 > 1600\text{ ms}$).
+  \item \textbf{DE upgrade \& Phase 3c completion (Dec 15--17):} Added backward-compatible \texttt{parse\_mutation} in \texttt{run\_de.py} supporting SciPy's native dithering (\texttt{--mutation 0.5,1.0}), verified via \texttt{tests/test\_de.py} (5 passed), rendered 10\,fps real-time 90\,s MP4 movies of $\times 10$ gen 1000 ($710\text{--}842\text{ KB}$), and completed two $\text{pop}=100$ ($\approx 14D$), dithered, 300-gen Wulver jobs on $\times 10$ and $\times 15$ boxes ($100/100$ finite each).
+  \item \textbf{Phase 3c findings (32,394 new steady candidates; 125,829 total):} Both $\times 10$ ($J = 1.331$, $G_{\text{syne}}=0.091, G_{\text{syni}}=0.212, G_{\text{gap}}=0.0234, I_{\text{AVA}}=7.61, I_{\text{AVB}}=6.19, \tau_w=1736, g_w=1.33$) and $\times 15$ ($J = 1.432$, $G_{\text{syne}}=0.095, G_{\text{syni}}=0.162, G_{\text{gap}}=0.0196, I_{\text{AVA}}=7.56, I_{\text{AVB}}=6.29, \tau_w=1717, g_w=1.37$) funneled directly into the same central valley, discovering \emph{no} better basin in the outer $\times 15$ shell. Across \textbf{125,829} steady candidates spanning $\times 4$, $\times 10$, and $\times 15$, \textbf{zero} achieved simultaneous $\text{AVB} > +0.30$ and $\text{AVA} < -0.30$ steadily (the single $>|0.25|$ outlier \texttt{g26m24} had $J=4.34$, AVA $f=1.94\text{ Hz}$, AVB $\text{asym}=0.47$, heavy drift), even while single-direction waves easily reached $+1.176$ (AVB) and $-1.751$ (AVA). Both gen-300 finalists passed all 90\,s checks (0/24 failures, drift $\le 0.006$ at $70\text{--}90\text{ s}$), and $\times 10$ $\text{pop}=100$ crawled the right way in both directions under \emph{both} \texttt{held} ($+0.030/-0.039\text{ L/s}$) and \texttt{zero} ($+0.062/-0.100\text{ L/s}$, straightness $0.40/0.50$).
+\end{itemize}
+
+% ==============================================================================
+\section{Current Ground-Up 3-Layer Loss Function}
+% ==============================================================================
+
+Our active objective (\texttt{configs/score\_ground\_up\_smooth.json}, \texttt{src/metrics.py}, \texttt{src/score.py}) has three layers:
+
+\subsection{Layer 1 --- Hard Validity Gates (Flat Penalty $J_c = 1000$)}
+A command run fails immediately ($J_c = 1000$) if solver status is not \texttt{ok}, classification is not \texttt{rhythm} (mean summed D--V swing $\ge 15\text{ mV}$), or any flag triggers: fewer than $2$ cycles, majority D--V alternation loss, harmonic aliasing flag, adjacent phase step $> 0.4\text{ cycles}$ (\texttt{unwrap\_flag}), or temporal phase drift $> 0.5\text{ cycles}$ / non-finite drift (\texttt{drift\_flag}).
+
+\subsection{Layer 2 --- Single-Command Physics Score $J_c$}
+For valid runs over the last $20\text{ s}$ ($10\text{--}30\text{ s}$), each command score is a weighted sum of 10 terms:
+\begin{align}
+  J_c &= w_1\,d(P/A, B_c) + w_2\,\overline{|\phi_{\text{DV}} - 0.5|} + w_3\,d(f, [0.25, 0.60]) + w_4(1 - R^2) + w_5\,\text{UI}_{\text{smooth}} \nonumber\\
+      &\quad + w_{\text{stab}}\,T_{\text{stab}} + w_{\text{ws}}\,T_{\text{ws}} + w_{\text{dc}}\,T_{\text{dc}} + w_{\text{asym}}\,T_{\text{asym}} + w_{\text{mid}}\,T_{\text{mid}}.
+\end{align}
+Key definitions (using 6-segment summed detrended $D_s - V_s$ for wave geometry/stability and 18 raw muscle pairs $D_j - V_j$ via joint 7-column Hann-weighted least squares $[1, \cos/\sin(\omega t), \cos/\sin(2\omega t), \cos/\sin(3\omega t)]$ for waveform shape):
+\begin{itemize}
+  \item \textbf{Scaled phase-span band ($w_1 = 1.5$):} $B_{\text{AVB}} = [+0.60, +0.95]$, $B_{\text{AVA}} = [-0.90, -0.45]$, where $d(x, [a,b]) = \max(a-x,\, 0,\, x-b)$.
+  \item \textbf{D--V antiphase ($w_2 = 1.0$), frequency ($w_3 = 0.5$), linearity ($w_4 = 0.5$):} standard phasor phase deviation, $[0.25, 0.60]\text{ Hz}$ crawling band, and $1 - R^2$ of cumulative lags.
+  \item \textbf{Cliff-free smooth undulatory index ($w_5 = 3.0$):}
+  \[
+    \text{UI}_{\text{eff}} = \frac{\operatorname{std}(\Delta\phi_1,\dots,\Delta\phi_5)}{\max(|P/A|,\, 0.45)}, \qquad
+    \text{UI}_{\text{smooth}} = \min\!\big(\max(0,\, \text{UI}_{\text{eff}} - 0.08),\, 0.40\big).
+  \]
+  Equals exact $\text{UI} = \operatorname{std}(\Delta\phi)/|P/A|$ across both target bands while remaining continuous down to $P/A = 0$.
+  \item \textbf{Wrong-sign step penalty ($w_{\text{ws}} = 3.0$):} $T_{\text{ws}} = \sum_{k=1}^{5} \max(0,\, -\text{sgn}_c\,\Delta\phi_k)$, with $\text{sgn}_{\text{AVB}} = +1$, $\text{sgn}_{\text{AVA}} = -1$.
+  \item \textbf{Temporal stability ($w_{\text{stab}} = 1.0$):}
+  \[
+    T_{\text{stab}} = \min\!\big(\Delta\phi_{\text{drift}} + \Delta A_{\text{drift}},\; 4.0\big),
+  \]
+  where $\Delta\phi_{\text{drift}}$ is the worst segment's peak-to-peak excursion (cycles) of relative phase $\phi_{k,s}$ across sliding sub-windows of width $W = \min(\max(4\text{ s}, 2/f), 0.5\,T_{\text{win}})$ stepped every $0.5\text{ s}$, and $\Delta A_{\text{drift}} = \max_s |A_{2,s} - A_{1,s}| / \big(\tfrac{1}{2}(A_{1,s}+A_{2,s})\big)$ compares first- vs.\ second-half fundamental amplitudes.
+  \item \textbf{18-muscle DC offset ($w_{\text{dc}} = 2.0$):} $\text{dc}/H_1 = \overline{|c_{0,j}|}/\overline{H_{1,j}}$, $T_{\text{dc}} = \min(\max(0,\, \text{dc}/H_1 - 0.05),\, 2.0)$.
+  \item \textbf{18-muscle zero-mean peak asymmetry ($w_{\text{asym}} = 2.0$):} After subtracting each muscle pair's own DC $c_{0,j}$, $\text{pk\_asym} = \sum_j |p^+_j - p^-_j| / \sum_j (p^+_j + p^-_j)$, $T_{\text{asym}} = \max(0,\, \text{pk\_asym} - 0.08)$.
+  \item \textbf{Mid-body amplitude floor ($w_{\text{mid}} = 2.0$):} $T_{\text{mid}} = \max(0,\, 0.25 - \text{mid\_amp\_ratio})$, preventing silent middle segments.
+\end{itemize}
+
+\subsection{Layer 3 --- Multi-Start \& Bottleneck Command Aggregation}
+Each command score $J_{\text{cmd}}$ is the arithmetic mean over $K = 3$ starts (\texttt{rest}, \texttt{rand1}, \texttt{rand2}). The two commands combine via a \textbf{bottleneck} rule so DE cannot sacrifice backward crawling to polish forward crawling:
+\[
+  J = \max(J_{\text{AVB}},\, J_{\text{AVA}}) + 0.5\,\min(J_{\text{AVB}},\, J_{\text{AVA}}).
+\]
+
+% ==============================================================================
+\section{Comparison of Landmark Solutions}
+% ==============================================================================
+
+Table~\ref{tab:solutions} summarizes the progression of key solutions across Phases 1--3b (all body velocities reported in our unified convention: \textbf{$+$ = forward / head-first}, \textbf{$-$ = backward / tail-first}; $K = 10$ agar).
+
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Landmark homogeneous 7-parameter solutions across project phases. Body speeds ($v$, in $L/\text{s}$) are \texttt{ends="held"} / \texttt{ends="zero"} on rest start ($+$ forward, $-$ backward).}
+\label{tab:solutions}
+\begin{tabularx}{\textwidth}{@{}l c c c c X@{}}
+\toprule
+Solution & AVB $P/A$ & AVA $P/A$ & AVB $v$ (H / Z) & AVA $v$ (H / Z) & 90\,s stability \& key takeaway \\
+\midrule
+Canonical default & $-0.256$ & irreg. & --- & --- & AVB runs wrong way; AVA wanders over time. \\
+P1 $\times 4$ gen 100 & $+0.48$ & $-0.68$ & $+0.076/+0.064$ & $-0.079/-0.067$ & Best early crawler; drifts out of lock after 30\,s; knife-edge forward. \\
+P1 $\times 4$ gen 900 & $+0.73$ & $-0.64$ & $+0.083/+0.075^*$ & failed (70--90s) & $^*$At 70--90\,s, fastest straight early AVB; AVA breaks past 30\,s. \\
+P2 $\times 10$ steady & $+1.46$ & $-0.15$ & wrong-way & locked & Clockwork 90\,s AVB ($R^2=0.99999$), but aliased harmonics + AVA sacrificed. \\
+P3 $\times 10$ gen 300 & $+0.20$ & $-0.20$ & $+0.068/+0.100^*$ & $+0.016/-0.088^*$ & $^*$At 70--90\,s: first 90\,s steady bidirectional crawler (\texttt{zero}); pinned at $0.20$ cliff; circles ($R=1.2\text{--}2.8\,L$). \\
+P3b $\times 4$ gen 1000 & $+0.18$ & $-0.12$ & $-0.025/-0.029^\dagger$ & $-0.007/+0.022^\dagger$ & Rock-solid 90\,s (0/24 fails), but trapped in local min ($J=1.404$ vs.\ $1.350$). $^\dagger$gen 300 body (nearly identical params). \\
+P3b $\times 10$ gen 1000 & $+0.18$ & $-0.14$ & $+0.082/+0.099$ & $+0.027/-0.052$ & $10\text{--}30\text{ s}$: $3\times$ straighter ($\text{str}_{\text{net}}=0.81$ AVB, $0.67$ AVA). \textbf{Collapses at $t\approx 35\text{ s}$} ($\tau_w=2.33\text{ s}$ exploit). \\
+P3c $\times 10$ pop 100 & $+0.17$ & $-0.19$ & $+0.030/+0.062^*$ & $-0.039/-0.100^*$ & $^*$At 70--90\,s: rock-solid 90\,s (0/24 fails, drift $\le 0.006$); right-way crawl in both dirs on \emph{both} H \& Z. \\
+\midrule
+P3b \texttt{g52m25} (AVB only) & $+0.75$ & $-0.03$ & fast fwd & locked & High $G_{\text{syni}}=0.349$, low $G_{\text{gap}}=0.022$, low $g_w=1.07$. \\
+P3b \texttt{g55m26} (AVA only) & $-0.15$ & $-1.31$ & wrong-way & fast bwd & Low $G_{\text{syni}}=0.144$, $2\times$ $G_{\text{gap}}=0.043$, $2\times$ $g_w=1.96$. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+\section{Key Terminology \& Conventions Quick Reference}
+% ==============================================================================
+
+\begin{itemize}
+  \item \textbf{$P/A$ (phase span, cycles):} Sum of the 5 wrapped inter-segment phase lags from head (seg 0) to tail (seg 5). $P/A > 0$ = head leads (forward wave); $P/A < 0$ = tail leads (backward wave).
+  \item \textbf{Velocity sign convention:} Always $+$ = forward (head-first), $-$ = backward (tail-first) in prose, tables, plots, and movies (converting \texttt{src/body.py}'s internal commanded-direction sign for AVA).
+  \item \textbf{Straightness ($\text{str}_{\text{axis}}$ vs.\ $\text{str}_{\text{net}}$):} $\text{str}_{\text{axis}} = |\Delta x_{\text{init axis}}| / \text{path length}$ (sensitive to initial heading tilt from step-1 mid-cycle curvature onset); $\text{str}_{\text{net}} = \|\mathbf{r}(T) - \mathbf{r}(0)\| / \text{path length}$.
+  \item \textbf{Hann-WLS:} Weighted linear least squares with a Hann taper onto Fourier basis columns $[1, \cos(\omega t), \sin(\omega t), \dots]$, eliminating spectral leakage between DC and harmonics on non-integer-cycle windows.
+  \item \textbf{Drag anisotropy $K = C_n / C_t$:} Ratio of normal to tangential resistive-force drag in \texttt{simple-worm} ($K = 10$ agar crawling, $K \approx 1.5\text{--}2$ water swimming).
+  \item \textbf{Full glossary:} Detailed derivations and explanations live in \texttt{docs/GLOSSARY.md}.
+\end{itemize}
+
+% ==============================================================================
+\section{Current Status, Open Decisions \& Roadmap}
+% ==============================================================================
+
+\subsection{Current Status (2026-12-17)}
+No Wulver jobs are currently in flight. Phase 3c ($\text{pop}=100$, dithered mutation, $\times 10$ and $\times 15$) has finished, been synced locally, and passed 90\,s validation, closing the 7-parameter homogeneous exploration study with \textbf{0 / 125,829} steady simultaneous full-span solutions. The next phase is unlocking the first minimal biological mechanism beyond the 7 homogeneous parameters.
+
+\subsection{Open Scientific Decisions (Next Phase After Finals \& Collaborator Feedback)}
+\begin{enumerate}
+  \item \textbf{Which biological mechanism already built into \texttt{src/model.py} to unlock first:}
+  \begin{itemize}
+    \item \emph{Option A --- Decoupled gap junctions \& motifs (still spatially homogeneous):} split \texttt{G\_gap\_intra} vs.\ \texttt{G\_gap\_inter} and/or free the 4 inter-segment motif weights (\texttt{w\_ASVA\_1/2}, \texttt{w\_DBDB}, \texttt{w\_VBDB}). Directly targets the forward-vs.-backward $G_{\text{gap}}$ conflict.
+    \item \emph{Option B --- Proprioception (still spatially homogeneous):} unlock stretch feedback ($g_B, g_A, \tau_b$, with/without command \texttt{gating}), the classic \textit{C.~elegans} directional propagation mechanism.
+    \item \emph{Option C --- Smooth \texttt{drive\_gradient}:} test whether a weak head-to-tail excitability gradient breaks the ceiling.
+  \end{itemize}
+  \item \textbf{Guard against slow-$\tau_w$ transient exploits:} Either cap $\tau_w \le 1600\text{ ms}$ or shift the DE scoring window later (e.g.\ $20\text{--}40\text{ s}$ or $30\text{--}50\text{ s}$) when large $\tau_w$ is allowed.
+  \item \textbf{Optional polish:} Tighten \texttt{dc\_tol} ($0.05 \to 0.00$) if circling persists once full $P/A$ is achieved, and add a $1\text{ s}$ curvature ramp-in for clean movie launches.
+  \item \textbf{Winter-break study track (tracked in Vault):} Signal processing (phasors, Hann-WLS, aliasing) and slender-body / resistive-force mechanics, plus Chris's toolkit derivations (phase reduction/PRCs, chain-of-oscillators theory, identifiability/Fisher analysis).
+\end{enumerate}
+
+% ==============================================================================
+\section{Repository Map \& Revision Log}
+% ==============================================================================
+
+\noindent\textbf{Key repository files:}
+\begin{itemize}
+  \item \textbf{Core model \& simulation:} \texttt{src/model.py} (ODE + sparse analytic Jacobian), \texttt{src/simulate.py} (canonical BDF protocol), \texttt{src/metrics.py} \& \texttt{src/score.py} (3-layer scorer), \texttt{src/body.py} (\texttt{simple-worm} bridge).
+  \item \textbf{Runners \& stress suite:} \texttt{run\_de.py} (dithered SciPy DE), \texttt{run\_campaign.py} (table sweeps), \texttt{analyze\_solution.py} (6-test stress battery), \texttt{scripts/body\_kymograms.py}.
+  \item \textbf{Configs \& living docs:} \texttt{configs/score\_ground\_up\_smooth.json} (active loss), \texttt{docs/GLOSSARY.md}, \texttt{docs/STATE.md} (live snapshot), \texttt{docs/HANDOFF.md} (full dated log), \texttt{docs/wulver\_ground\_up\_commands.md} (HPC commands).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Document revision log. Edit \texttt{docs/overview/DoO\_Project\_Overview.tex} and run \texttt{./docs/overview/build\_pdf.sh} to generate a new dated PDF.}
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+Date & Version & Commit & Summary of changes \\
+\midrule
+2026-12-17 & v1.0 & \texttt{8d46634} & Initial comprehensive NotebookLM overview covering Oct--Dec 2026: model equations, \texttt{simple-worm} pipeline, 61-wave mechanics study, 3-layer smooth loss, Phase 1--3b results, 93,435-candidate ceiling, 90\,s transient catch, DE local-min audit, and Phase 3c \texttt{pop 100} launch. \\
+2026-12-17 & v1.1 & \texttt{8d46634+} & Incorporated completed Phase 3c ($\text{pop}=100$, dithered) $\times 10$ and $\times 15$ results: 0/125,829 ceiling across all boxes, 0/24 90\,s failures on both finalists, and $\times 10$ \texttt{pop 100} right-way 90\,s bidirectional crawl on both \texttt{held} and \texttt{zero}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}
