@@ -752,3 +752,22 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: Widening DE to SciPy-standard exploration (`pop = 100` with mutation dithering) across both `×10` and `×15` boxes funneled right back into the same basin—bringing our empirical ceiling to 0 of 125,829 steady 7-parameter homogeneous candidates achieving full-span bidirectional waves—while yielding a rock-solid 90-second limit cycle that crawls both forward and backward at short span (`±0.18`); we are now ready to test the first minimal biological mechanism beyond homogeneous parameters.
 - Decisions needed (Chris): pick which mechanism in `src/model.py` to unlock first (decoupled gap junctions/motifs vs. proprioception vs. smooth `drive_gradient`) and how to guard against `tau_w > 2 s` transients.
 - Commits / branches / files: `testing` @ `8d46634` + this commit (`docs/overview/DoO_Project_Overview.tex`, `docs/overview/build_pdf.sh`, `docs/overview/2026-12-17_DoO_Project_Overview.pdf`, `docs/STATE.md`, `docs/HANDOFF.md`); outputs in gitignored `results/phase3c_pop100_2026-12-17/`. Local only, not pushed.
+
+## 2026-12-19 19:12 — MILESTONE: 7-parameter homogeneous fictive campaign formally closed (`0 / 125,829` full-span bidirectional; central parameter valley pinned across `×4`, `×10`, and `×15`)
+- What was done: extracted and cross-checked the complete parameter chart across every `×10` and `×15` Wulver DE run (Phases 1, 1b, 2, 3, 3b, and 3c, plus `pop 100` quartile spreads at gen 300) and formally logged the closure of the 7-parameter homogeneous fictive optimization milestone before Phase 4 model expansion.
+- Result (tested scope: 8 Wulver DE runs spanning `×4`, `×10`, and `×15` boxes; `125,829` all-6-passing steady candidates in Phases 2/3b/3c; Mac 90 s `duration` + `simple-worm` `K = 10` checks):
+  - **Pinned central valley across all 5 ground-up `×10` & `×15` runs** (`P3 ×10 g300`, `P3b ×10 s0/s1 g1000`, `P3c ×10 & ×15 pop 100 g300`):
+    - `G_syne`: `0.0911 – 0.1108 nS` (`1.3–1.6×` default `0.07`)
+    - `G_syni`: `0.1622 – 0.2467 nS` (`3.2–4.9×` default `0.05`)
+    - `G_gap`: `0.0196 – 0.0287 nS` (`0.65–0.96×` default `0.03`)
+    - `I_AVA`: `7.56 – 9.36 pA` (`2.5–3.1×` default `3.0`)
+    - `I_AVB`: `6.19 – 7.66 pA` (`2.5–3.1×` default `2.5`; remarkably consistent ratio `I_AVA / I_AVB ≈ 1.20–1.25`, matching canonical `1.20`)
+    - `tau_w`: `1717 – 2333 ms` (`4.3–5.8×` default `400`; `≤ 1736 ms` holds steady for 90 s while `2333 ms` exploits the 30 s window and collapses at `t ≈ 35 s`)
+    - `g_w`: `1.327 – 1.673 nS` (`1.3–1.6×` default `1.03`)
+  - **Outer `×15` shell empty:** zero best parameters in `P3c ×15 pop 100` (`[0.0047–1.05]` etc.) wanted the outer `×15` box; all 7 stayed well inside `×10` (and 5 of 7 inside `×4`).
+  - **Empirical ceiling:** **`0 / 125,829`** steady candidates achieved simultaneous `AVB > +0.30` and `AVA < −0.30` (while single-direction steady waves readily reached `+1.176` AVB and `−1.751` AVA in opposing `G_syni`/`G_gap`/`g_w` regimes).
+  - **Best genuinely steady 90 s homogeneous reference:** `P3c ×10 pop 100` gen 300 (`J = 1.3314`, `0/24` 90 s failures, `P/A = +0.170 / −0.185`, `70–90 s` crawling `+0.030 / −0.039 L/s` `held` and `+0.062 / −0.100 L/s` `zero`).
+- Why it matters: establishes a thoroughly audited, reproducible baseline milestone answering the collaborators' 2026-12-01 criterion ("hold off on added model complexity unless stable, robust homogeneous solutions fail to appear") — clearing the way for Phase 4 biological extensions with a verified physics-grounded loss, dithered `pop 100` DE, and 90 s duration gate.
+- Say it to a collaborator: We have closed the 7-parameter homogeneous fictive optimization milestone—across every `×10` and `×15` ground-up search (including `pop = 100` with mutation dithering), all runs converge into the same narrow central parameter valley with 0 of 125,829 steady candidates producing full-span waves in both directions simultaneously, giving us a clean baseline to unlock pathway-specific gap junctions, proprioception, or a drive gradient next.
+- Decisions needed (Chris, for Phase 4): pick which biological mechanism in `src/model.py` to unlock first (`G_gap_intra`/`G_gap_inter` + 4 gap motifs vs. proprioception vs. smooth `drive_gradient`) and slow-`tau_w` guard rule.
+- Commits / branches / files: `testing` @ `0f0f4f0` + this milestone commit (`docs/STATE.md`, `docs/HANDOFF.md`). Local only, not pushed. [Flag for Vault: mark homogeneous 7-param fictive campaign milestone complete.]
