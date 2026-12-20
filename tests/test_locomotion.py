@@ -33,6 +33,7 @@ def _valid_rec(**over):
         "harmonic_flag": False,
         "unwrap_flag": False,
         "drift_flag": False,
+        "frequency_hz": 0.45,
         "phase_drift_cycles": 0.05,
         "amp_drift_frac": 0.02,
     }
@@ -48,12 +49,16 @@ def test_config_validation_and_json():
     assert loco_cfg.body_ends == "held"
     assert loco_cfg.v_ref == 0.22
     assert loco_cfg.w_stability == 1.0
+    assert loco_cfg.w_freq == 2.0
+    assert loco_cfg.f_max_hz == 1.0
     assert loco_cfg.penalty > loco_cfg.max_valid_objective(score_cfg)
 
     with pytest.raises(ValueError, match="unknown"):
         locomotion.locomotion_config_from_dict({"bogus": 1})
     with pytest.raises(ValueError, match="v_ref"):
         locomotion.locomotion_config_from_dict({"v_ref": 0.0})
+    with pytest.raises(ValueError, match="f_max_hz"):
+        locomotion.locomotion_config_from_dict({"f_max_hz": 0.4})
     with pytest.raises(ValueError, match="penalty"):
         locomotion.locomotion_config_from_dict({"penalty": 5.0})
 
@@ -63,12 +68,17 @@ def test_signed_straightness_and_terms():
     scfg = metrics.ScoreConfig(stability_cap=4.0)
     rec = _valid_rec(phase_drift_cycles=0.10, amp_drift_frac=0.05)
 
-    # Dead straight right-way at ceiling speed
+    # Dead straight right-way at ceiling speed (in-band freq 0.45 Hz -> freq term 0)
     assert locomotion.signed_straightness(0.20, 0.98) == pytest.approx(0.98)
     t_good = locomotion.locomotion_terms(0.20, 0.98, rec, cfg, scfg)
     assert t_good["speed"] == pytest.approx(0.0)
     assert t_good["straight"] == pytest.approx(0.02)
     assert t_good["stability"] == pytest.approx(0.15)
+    assert t_good["freq"] == pytest.approx(0.0)
+
+    # Out-of-band frequency (0.80 Hz vs [0.25, 0.60]) adds 0.20 unweighted freq distance
+    t_fast = locomotion.locomotion_terms(0.20, 0.98, _valid_rec(frequency_hz=0.80), cfg, scfg)
+    assert t_fast["freq"] == pytest.approx(0.20)
 
     # Straight WRONG-WAY travel must be penalized (> 1.0), NOT rewarded!
     assert locomotion.signed_straightness(-0.10, 0.90) == pytest.approx(-0.90)
@@ -116,6 +126,10 @@ def test_stage1_gates_and_unwrap_handling():
     assert locomotion.stage1_failure(_valid_rec(harmonic_flag=True), cfg_no_unwrap) == "harmonic_flag"
     assert locomotion.stage1_failure(_valid_rec(drift_flag=True), cfg_no_unwrap) == "drift_flag"
     assert locomotion.stage1_failure(_valid_rec(phase_drift_cycles=np.nan), cfg_no_unwrap) == "undefined:stability"
+    assert locomotion.stage1_failure(_valid_rec(frequency_hz=1.01), cfg_no_unwrap) == "freq_too_high"
+    assert locomotion.stage1_failure(_valid_rec(frequency_hz=0.99), cfg_no_unwrap) == ""
+    assert locomotion.stage1_failure(_valid_rec(frequency_hz=np.nan), cfg_no_unwrap) == "undefined:freq"
+    assert locomotion.stage1_failure(_valid_rec(frequency_hz=2.5), locomotion.LocomotionConfig(f_max_hz=0.0)) == ""
 
 
 def test_stage1_failure_skips_body_call():

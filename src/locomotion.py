@@ -11,7 +11,8 @@ Stage 2 (mechanical rod readout via ``src/body.py``):
     Feeds the post-transient 18-muscle D - V window into ``body.body_test`` and minimizes
         J_c = w_speed * min(max(0, 1 - speed_cmd / v_ref), speed_cap)
             + w_straight * (1 - signed_straightness)
-            + w_stability * min(phase_drift_cycles + amp_drift_frac, score_cfg.stability_cap),
+            + w_stability * min(phase_drift_cycles + amp_drift_frac, score_cfg.stability_cap)
+            + w_freq * band_distance(frequency_hz, score_cfg.freq_band),
     where ``speed_cmd`` is directed velocity in the commanded direction (+ = right way, - = wrong way) and
     ``signed_straightness`` = disp_cmd / path in [-1, +1] (preventing straight wrong-way travel from being
     rewarded).  ``body_speed_fwd`` (+ = forward / head-first, - = backward / tail-first) is also logged.
@@ -29,7 +30,7 @@ import metrics
 import model
 import score
 
-LOCO_TERMS = ("speed", "straight", "stability")
+LOCO_TERMS = ("speed", "straight", "stability", "freq")
 BODY_COLUMNS = (
     "body_ran",
     "body_speed_cmd",
@@ -41,6 +42,7 @@ BODY_COLUMNS = (
     "loco_speed_term",
     "loco_straight_term",
     "loco_stability_term",
+    "loco_freq_term",
 )
 
 
@@ -52,6 +54,8 @@ class LocomotionConfig:
     w_speed: float = 1.0
     w_straight: float = 1.0
     w_stability: float = 1.0
+    w_freq: float = 2.0  # smooth penalty outside score_cfg.freq_band ([0.25, 0.60] Hz)
+    f_max_hz: float = 1.0  # Stage-1 upper frequency gate (Hz); <= 0 disables hard upper cap
     speed_cap: float = 4.0  # upper bound on speed_term for fast wrong-way motion (must be >= 1.0)
     body_ends: str = "held"  # 'held' | 'zero'
     body_K: float = 10.0  # drag anisotropy ratio C_n / C_t (10 = agar)
@@ -64,7 +68,7 @@ class LocomotionConfig:
     penalty: float = 1000.0
 
     def __post_init__(self):
-        for name in ("v_ref", "w_speed", "w_straight", "w_stability", "speed_cap", "body_K", "body_amp", "command_min_weight", "penalty"):
+        for name in ("v_ref", "w_speed", "w_straight", "w_stability", "w_freq", "f_max_hz", "speed_cap", "body_K", "body_amp", "command_min_weight", "penalty"):
             val = getattr(self, name)
             if isinstance(val, (int, float, np.number)) and not isinstance(val, bool):
                 object.__setattr__(self, name, float(val))
@@ -73,7 +77,7 @@ class LocomotionConfig:
         """Return a list of validation error strings (empty when valid)."""
         out = []
         fin = lambda x: isinstance(x, (int, float, np.number)) and not isinstance(x, bool) and bool(np.isfinite(x))  # noqa: E731
-        for name in ("w_speed", "w_straight", "w_stability"):
+        for name in ("w_speed", "w_straight", "w_stability", "w_freq", "f_max_hz"):
             if not (fin(getattr(self, name)) and getattr(self, name) >= 0.0):
                 out.append(f"{name} must be finite and >= 0")
         for name in ("v_ref", "body_K", "body_amp", "penalty"):
@@ -81,6 +85,9 @@ class LocomotionConfig:
                 out.append(f"{name} must be finite and > 0")
         if not (fin(self.speed_cap) and self.speed_cap >= 1.0):
             out.append("speed_cap must be finite and >= 1.0")
+        scfg = metrics.ScoreConfig() if score_cfg is None else score_cfg
+        if fin(self.f_max_hz) and self.f_max_hz > 0.0 and self.f_max_hz < scfg.freq_band[1]:
+            out.append(f"f_max_hz={self.f_max_hz} must be >= freq_band upper edge {scfg.freq_band[1]}")
         if self.body_ends not in body.ENDS:
             out.append(f"body_ends={self.body_ends!r} not in {body.ENDS}")
         if self.command_aggregate not in ("bottleneck", "sum"):
@@ -101,11 +108,14 @@ class LocomotionConfig:
 
     def max_valid_objective(self, score_cfg=None):
         """Strict upper bound of J_c for a valid (non-failed) run."""
-        stab_cap = metrics.ScoreConfig().stability_cap if score_cfg is None else float(score_cfg.stability_cap)
+        scfg = metrics.ScoreConfig() if score_cfg is None else score_cfg
+        f_hi = min(metrics.F_MAX_HZ, self.f_max_hz) if self.f_max_hz > 0.0 else metrics.F_MAX_HZ
+        f_max_dist = max(scfg.freq_band[0] - scfg.f_min_hz, f_hi - scfg.freq_band[1], 0.0)
         return float(
             self.w_speed * self.speed_cap
             + self.w_straight * 2.0
-            + self.w_stability * stab_cap
+            + self.w_stability * float(scfg.stability_cap)
+            + self.w_freq * f_max_dist
         )
 
     def to_dict(self):
@@ -187,13 +197,19 @@ def stage1_failure(rec, loco_cfg=None):
         ad = score.as_float(rec.get("amp_drift_frac"))
         if not (np.isfinite(pd) and np.isfinite(ad)):
             return "undefined:stability"
+    if loco_cfg.f_max_hz > 0.0 or loco_cfg.w_freq > 0.0:
+        f = score.as_float(rec.get("frequency_hz"))
+        if not np.isfinite(f):
+            return "undefined:freq"
+        if loco_cfg.f_max_hz > 0.0 and f > loco_cfg.f_max_hz:
+            return "freq_too_high"
     return ""
 
 
 def locomotion_terms(speed_cmd, straightness, rec, loco_cfg=None, score_cfg=None):
-    """Unweighted (speed, straight, stability) terms for a passing run."""
+    """Unweighted (speed, straight, stability, freq) terms for a passing run."""
     loco_cfg = LocomotionConfig() if loco_cfg is None else loco_cfg
-    stab_cap = metrics.ScoreConfig().stability_cap if score_cfg is None else float(score_cfg.stability_cap)
+    scfg = metrics.ScoreConfig() if score_cfg is None else score_cfg
     v = score.as_float(speed_cmd)
     s_dir = signed_straightness(v, straightness)
     speed_t = float(min(max(0.0, 1.0 - v / loco_cfg.v_ref), loco_cfg.speed_cap)) if np.isfinite(v) else np.nan
@@ -201,10 +217,15 @@ def locomotion_terms(speed_cmd, straightness, rec, loco_cfg=None, score_cfg=None
     if loco_cfg.w_stability > 0.0:
         pd = score.as_float(rec.get("phase_drift_cycles"))
         ad = score.as_float(rec.get("amp_drift_frac"))
-        stab_t = float(min(pd + ad, stab_cap)) if (np.isfinite(pd) and np.isfinite(ad)) else np.nan
+        stab_t = float(min(pd + ad, float(scfg.stability_cap))) if (np.isfinite(pd) and np.isfinite(ad)) else np.nan
     else:
         stab_t = 0.0
-    return {"speed": speed_t, "straight": straight_t, "stability": stab_t}
+    if loco_cfg.w_freq > 0.0:
+        f = score.as_float(rec.get("frequency_hz"))
+        freq_t = metrics.band_distance(f, scfg.freq_band) if np.isfinite(f) else np.nan
+    else:
+        freq_t = 0.0
+    return {"speed": speed_t, "straight": straight_t, "stability": stab_t, "freq": freq_t}
 
 
 def _attach_body(rec, ran=False, speed_cmd=np.nan, command="AVB", straight=np.nan, body_wall_s=np.nan, message="", terms=None):
@@ -224,6 +245,7 @@ def _attach_body(rec, ran=False, speed_cmd=np.nan, command="AVB", straight=np.na
         loco_speed_term=score.as_float(t.get("speed", np.nan)),
         loco_straight_term=score.as_float(t.get("straight", np.nan)),
         loco_stability_term=score.as_float(t.get("stability", np.nan)),
+        loco_freq_term=score.as_float(t.get("freq", np.nan)),
     )
 
 
@@ -281,6 +303,7 @@ def evaluate_one(params, command, ic="rest", ic_seed=0, score_cfg=None, loco_cfg
         loco_cfg.w_speed * terms["speed"]
         + loco_cfg.w_straight * terms["straight"]
         + loco_cfg.w_stability * terms["stability"]
+        + loco_cfg.w_freq * terms["freq"]
     )
     if not np.isfinite(Jc):
         _attach_body(rec, ran=True, speed_cmd=v, command=command, straight=s, body_wall_s=tb, message=msg, terms=terms)

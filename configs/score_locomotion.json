@@ -45,6 +45,8 @@
     "w_speed": 1.0,
     "w_straight": 1.0,
     "w_stability": 1.0,
+    "w_freq": 2.0,
+    "f_max_hz": 1.0,
     "speed_cap": 4.0,
     "body_ends": "held",
     "body_K": 10.0,
