@@ -1,30 +1,27 @@
-# State (2026-12-19)
+# State (2026-12-20)
 
 ## Current object
-**Rhythm-gated `simple-worm` locomotion DE built, reviewed, tested, and locally validated on branch `locomotion-de` (`2e83332`), ready to move to Wulver HPC tomorrow.** Following the formal closure of the 7-parameter homogeneous fictive milestone (`0 / 125,829`), two 5-generation local Mac pilots proved the gated body-in-the-loop pipeline end-to-end, caught a high-frequency (`1.7–2.7 Hz`) thrashing exploit on Gen 1, and verified that adding `f_max_hz = 1.0 Hz` + `w_freq = 2.0` eliminates it while saving `92%` of `simple-worm` compute.
+**`locomotion-de` merged into `testing` (`00ec2ed`), Wulver `simple-worm-scripts` smoke test PASSED, and our first 40-core `simple-worm`-in-the-loop locomotion DE jobs are running on Wulver!** Directly tests whether optimizing crawling velocity, signed straightness, stability, and physiological frequency (`f_max_hz = 1.0 Hz, w_freq = 2.0`) beats our fictive 3-layer proxy over the same 7 homogeneous parameters.
 
-## In flight
-- Branch `locomotion-de` @ `2e83332` (unmerged, ready for Chris's merge OK; zero changes to core `src/model.py`, `simulate.py`, `metrics.py`, `score.py`, `body.py`, `run_de.py`).
-- No active Wulver jobs, subagents, or background tasks.
-- `testing` = `0e4df32` + this close commit (`docs/STATE.md`, `docs/HANDOFF.md`; local only, not pushed).
+## In flight (Wulver, submitted 2026-12-20 ~08:10, conda env `simple-worm-scripts`)
+- `results/de_loco_x10_pop40_2026-12-20`: `--box 10 --pop 40 --mutation 0.5,1.0 --maxiter 150 --tol 0` (`configs/score_locomotion.json`, 40 cores, `2000M`/core, 24 h), multi-seeded with 4 diverse 90 s-steady points (`P3c ×10 pop 100`, `P3c ×15 pop 100`, `P3b ×4 g1000`, `P3 ×10`) + Default + 35 LHS.
+- `results/de_loco_x10_pop40_cold_2026-12-20`: cold-start `--box 10 --pop 40 --mutation 0.5,1.0 --maxiter 150 --tol 0 --seed 1` (zero fictive seeds, parallel control).
+- `testing` = `00ec2ed` (merge `locomotion-de`) + this log commit (local only, not pushed).
 
 ## Last results (each with tested scope)
-- **Homogeneous 7-param fictive milestone CLOSED (`0e4df32`):** `0 / 125,829` steady candidates across `×4`/`×10`/`×15` achieved `AVB > +0.30` & `AVA < −0.30`; all 5 ground-up `×10`/`×15` runs converged into the same central valley (`G_syne 0.091–0.111, G_syni 0.162–0.247, G_gap 0.020–0.029, I_AVA 7.56–9.36, I_AVB 6.19–7.66, tau_w 1717–2333, g_w 1.33–1.67`).
-- **Locomotion DE build (`locomotion-de` @ `2e83332`, `src/locomotion.py`, `configs/score_locomotion.json`, `run_de_body.py`, `tests/test_locomotion.py`):**
-  - Stage 1 neural gate (rhythm, `≥ 2` cycles, alternation, harmonic, drift, `f_max_hz = 1.0 Hz`, `check_unwrap = False`) skips `simple-worm` on failures; Stage 2 minimizes `speed_term(v_ref=0.22) + (1 - signed_straightness) + stability + 2·freq_band` (`ends="held"`, `K=10`, `K=3` starts, bottleneck `max + 0.5·min`); uses `mp.get_context("spawn")` (Linux/Wulver safe).
-  - Verified (`simple-worm-scripts` + `PKG_CONFIG_PATH`): `tests/test_locomotion.py` **`7 passed` (0 skipped)**, `33 passed` combined; adversarial `reviewer` audit complete and all engineering findings fixed.
-- **Two 5-gen local Mac pilots (`×10`, `pop 15`, `6` cores, dithered `0.5,1.0`, seeded with `P3c ×10 pop 100` g300):**
-  - *Pilot 1 (unconstrained freq, `results/de_loco_x10_pilot_2026-12-19/`, 40 min, `104/540` body runs):* Gen 1 dropped `J` `3.27 → 2.62` by buzzing at **`1.72 Hz`** (`P/A +0.044`, `+0.101 L/s` AVB, stalled AVA), confirming `reviewer`'s frequency-cheat warning.
-  - *Pilot 2 (frequency-gated `f_max=1.0 Hz, w_freq=2.0`, `results/de_loco_x10_freqgate_2026-12-19/`, 27.5 min, `42/540` = `7.8%` body runs):* rejected `40` `freq_too_high` runs pre-body, cut wall time `32%`, kept all survivors in `0.27–0.94 Hz`; population grew from `1` → `9/15` passing at least one full command (`best J` held at seeded `3.2726`).
+- **Wulver `simple-worm-scripts` smoke check (2026-12-20):** `scripts/wulver_de_body.sh` (node-local `$DIJITSO_CACHE_DIR`, pre-warmed `Worm(95, 0.05)`, `mp.get_context("spawn")`, `PKG_CONFIG_PATH`) passed 1-gen `pop 5` smoke run cleanly on Wulver.
+- **Post-merge `testing` @ `00ec2ed`:** `tests/test_locomotion.py` `7 passed` (0 skipped, real `simple-worm` parity + `--seed-point` + `--resume` + `analyze_solution.load_point`); core files (`src/model.py`, `simulate.py`, `metrics.py`, `score.py`, `body.py`, `run_de.py`) untouched.
+- **7-param homogeneous fictive milestone (CLOSED `0e4df32`):** `0 / 125,829` steady candidates across `×4`/`×10`/`×15` achieved `AVB > +0.30` & `AVA < −0.30`; best steady 90 s homogeneous fictive crawler `P3c ×10 pop 100` g300 (`+0.030/−0.039` held, `+0.062/−0.100` zero at `70–90 s`).
+- **Living NotebookLM overview:** `docs/overview/2026-12-17_DoO_Project_Overview.pdf` (`v1.1`).
 
 ## Next (ordered)
-1. **Tomorrow on Wulver:** Locate Chris's existing FEniCS / `simple-worm` environment (or container) on Wulver, verify `run_de_body.py` smoke test there, merge `locomotion-de` into `testing` (with Chris's OK), and launch the first 40-core `simple-worm` locomotion DE sweep (`pop = 40–60`, `150–200` gens, multi-seeded from our best steady fictive points).
-2. **Phase 4 (after locomotion-DE baseline):** Compare direct locomotion DE vs. fictive DE in 7D, then unlock the first biological extension in `src/model.py` (decoupled gap junctions/motifs vs. proprioception vs. smooth `drive_gradient`).
+1. Sync `de_loco_x10_pop40_2026-12-20` and `de_loco_x10_pop40_cold_2026-12-20` when Wulver jobs finish (`docs/wulver_locomotion_commands.md`), inspect convergence, body speeds/straightness/frequencies, 90 s `duration` stability, and render real-time movies of the best crawlers.
+2. Compare direct locomotion DE vs. fictive DE in 7D; if 7 homogeneous parameters remain speed/span-limited even under direct `simple-worm` optimization, advance to **Phase 4** (unlock decoupled gap junctions/motifs, proprioception, or `drive_gradient`).
 3. **[For Vault — Winter Break]** Signal-processing & slender-body mechanics study plan (`docs/HANDOFF.md` `2026-12-08 11:00`).
 
 ## Decisions waiting for Chris
-- Confirm merge of `locomotion-de` (`2e83332`) into `testing` and confirm Wulver `simple-worm` env path + pop/seeds for tomorrow's HPC locomotion run.
+- After the Wulver locomotion-DE runs land: evaluate whether to resume/tune locomotion DE (e.g. `w_speed` vs `w_straight`) or unlock the first Phase 4 biological mechanism (`G_gap` motifs vs. proprioception vs. `drive_gradient`).
 
 ## Caveats to remember
 - `src/body.py` returns `+ = commanded direction`; `src/locomotion.py` logs both `body_speed_cmd` and unified `body_speed_fwd` (`+ fwd / − bwd`).
-- Always run 90 s `duration` on locomotion-DE winners too (`analyze_solution.py` still enforces `unwrap_flag`, so check `unwrap_flag=True` winners directly via `locomotion.evaluate_one` / `body_kymograms.py --force-body`).
+- Always run 90 s `duration` on locomotion-DE finalists (check `unwrap_flag=True` winners directly via `locomotion.evaluate_one` / `body_kymograms.py --force-body` since `analyze_solution.py` enforces `unwrap_flag`).
