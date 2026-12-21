@@ -36,6 +36,7 @@ def _valid_rec(**over):
         "frequency_hz": 0.45,
         "phase_drift_cycles": 0.05,
         "amp_drift_frac": 0.02,
+        "pk_asym": 0.05,
     }
     base.update(over)
     return base
@@ -50,8 +51,18 @@ def test_config_validation_and_json():
     assert loco_cfg.v_ref == 0.22
     assert loco_cfg.w_stability == 1.0
     assert loco_cfg.w_freq == 2.0
+    assert loco_cfg.w_asym == 0.0
     assert loco_cfg.f_max_hz == 1.0
     assert loco_cfg.penalty > loco_cfg.max_valid_objective(score_cfg)
+
+    score_cfg_v2, loco_cfg_v2 = locomotion.load_configs(ROOT / "configs" / "score_locomotion_v2.json")
+    assert score_cfg_v2.problems() == []
+    assert loco_cfg_v2.problems(score_cfg_v2) == []
+    assert loco_cfg_v2.w_speed == 3.0
+    assert loco_cfg_v2.w_straight == 1.0
+    assert loco_cfg_v2.w_asym == 2.0
+    assert loco_cfg_v2.asym_tol == 0.08
+    assert loco_cfg_v2.penalty > loco_cfg_v2.max_valid_objective(score_cfg_v2)
 
     with pytest.raises(ValueError, match="unknown"):
         locomotion.locomotion_config_from_dict({"bogus": 1})
@@ -59,6 +70,10 @@ def test_config_validation_and_json():
         locomotion.locomotion_config_from_dict({"v_ref": 0.0})
     with pytest.raises(ValueError, match="f_max_hz"):
         locomotion.locomotion_config_from_dict({"f_max_hz": 0.4})
+    with pytest.raises(ValueError, match="w_asym"):
+        locomotion.locomotion_config_from_dict({"w_asym": -1.0})
+    with pytest.raises(ValueError, match="asym_tol"):
+        locomotion.locomotion_config_from_dict({"asym_tol": 1.5})
     with pytest.raises(ValueError, match="penalty"):
         locomotion.locomotion_config_from_dict({"penalty": 5.0})
 
@@ -79,6 +94,13 @@ def test_signed_straightness_and_terms():
     # Out-of-band frequency (0.80 Hz vs [0.25, 0.60]) adds 0.20 unweighted freq distance
     t_fast = locomotion.locomotion_terms(0.20, 0.98, _valid_rec(frequency_hz=0.80), cfg, scfg)
     assert t_fast["freq"] == pytest.approx(0.20)
+    assert t_fast["asym"] == pytest.approx(0.0)
+
+    # Peak-asymmetry penalty: zero within asym_tol (0.08), linear above when w_asym > 0
+    cfg_asym = locomotion.LocomotionConfig(w_speed=3.0, w_straight=1.0, w_asym=2.0, asym_tol=0.08)
+    assert locomotion.locomotion_terms(0.20, 0.98, _valid_rec(pk_asym=0.08), cfg_asym, scfg)["asym"] == pytest.approx(0.0)
+    assert locomotion.locomotion_terms(0.20, 0.98, _valid_rec(pk_asym=0.75), cfg_asym, scfg)["asym"] == pytest.approx(0.67)
+    assert np.isnan(locomotion.locomotion_terms(0.20, 0.98, _valid_rec(pk_asym=np.nan), cfg_asym, scfg)["asym"])
 
     # Straight WRONG-WAY travel must be penalized (> 1.0), NOT rewarded!
     assert locomotion.signed_straightness(-0.10, 0.90) == pytest.approx(-0.90)
@@ -130,6 +152,11 @@ def test_stage1_gates_and_unwrap_handling():
     assert locomotion.stage1_failure(_valid_rec(frequency_hz=0.99), cfg_no_unwrap) == ""
     assert locomotion.stage1_failure(_valid_rec(frequency_hz=np.nan), cfg_no_unwrap) == "undefined:freq"
     assert locomotion.stage1_failure(_valid_rec(frequency_hz=2.5), locomotion.LocomotionConfig(f_max_hz=0.0)) == ""
+    # w_asym > 0 checks pk_asym in Stage 1 so NaN asymmetry skips simple-worm; w_asym == 0 ignores it
+    cfg_asym = locomotion.LocomotionConfig(w_asym=2.0, asym_tol=0.08)
+    assert locomotion.stage1_failure(_valid_rec(pk_asym=np.nan), cfg_no_unwrap) == ""
+    assert locomotion.stage1_failure(_valid_rec(pk_asym=np.nan), cfg_asym) == "undefined:asym"
+    assert locomotion.stage1_failure(_valid_rec(pk_asym=0.75), cfg_asym) == ""
 
 
 def test_stage1_failure_skips_body_call():
@@ -155,10 +182,21 @@ def test_mocked_body_parity_and_runner(tmp_path):
             return {"speed": 0.11, "straightness": 0.80, "message": ""}
         return {"speed": 0.055, "straightness": 0.50, "message": ""}
 
-    loco_cfg = locomotion.LocomotionConfig(v_ref=0.22, w_speed=1.0, w_straight=1.0, w_stability=1.0)
+    loco_cfg = locomotion.LocomotionConfig(v_ref=0.22, w_speed=3.0, w_straight=1.0, w_stability=1.0, w_asym=2.0, asym_tol=0.08)
     p = run_de.decode(run_de.default_x())
     J_obj, det = locomotion.objective(p, score_cfg=SHORT_SCORE, loco_cfg=loco_cfg, body_fn=fake_body)
     assert np.isfinite(J_obj)
+    avb_rec = det["AVB"]["record"]
+    assert avb_rec["body_ran"] is True
+    assert np.isfinite(avb_rec["loco_asym_term"])
+    expected_avb_J = (
+        loco_cfg.w_speed * avb_rec["loco_speed_term"]
+        + loco_cfg.w_straight * avb_rec["loco_straight_term"]
+        + loco_cfg.w_stability * avb_rec["loco_stability_term"]
+        + loco_cfg.w_freq * avb_rec["loco_freq_term"]
+        + loco_cfg.w_asym * avb_rec["loco_asym_term"]
+    )
+    assert det["AVB"]["J"] == pytest.approx(expected_avb_J)
     # Unconditional check of unified forward sign convention on AVA using a guaranteed-passing AVB/AVA pair
     # (check via evaluate_one on AVA directly using a known steady parameter set if canonical AVA fails)
     ava_rec = det["AVA"]["record"]

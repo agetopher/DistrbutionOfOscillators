@@ -75,3 +75,33 @@ rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_loco_x10_p
 rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_loco_x10_pop40_cold_2026-12-20/ \
   results/de_loco_x10_pop40_cold_2026-12-20/
 ```
+
+---
+
+## 5. Reweighted v2 Locomotion DE (`2026-12-21`, cold-start)
+
+Config [`configs/score_locomotion_v2.json`](../configs/score_locomotion_v2.json) raises speed priority and blocks the dorsal-twitch cheat (`w_speed = 3.0`, `w_straight = 1.0`, `w_stability = 1.0`, `w_freq = 2.0`, `w_asym = 2.0` above `asym_tol = 0.08`):
+$$J_c = 3.0\,\min\!\Big(\max\big(0, 1 - \tfrac{v_{\text{cmd}}}{0.22}\big),\, 4.0\Big) + (1 - s_{\text{dir}}) + (\Delta\phi_{\text{drift}} + \Delta A_{\text{drift}}) + 2.0\,d(f, [0.25, 0.60]) + 2.0\,\max(0, \text{pk\_asym} - 0.08)$$
+
+### Sync updated code & v2 config to Wulver (from Mac):
+```bash
+cd ~/Documents/NJIT/Research/DistributionOfOscillators/Code/DistrbutionOfOscillators
+rsync -av src/locomotion.py cba25@wulver.njit.edu:/project/diekman/cba25/doo/src/
+rsync -av configs/score_locomotion_v2.json cba25@wulver.njit.edu:/project/diekman/cba25/doo/configs/
+```
+
+### Submit cold-start 40-core `×10` run (on Wulver):
+```bash
+cd /project/diekman/cba25/doo && mkdir -p logs
+
+sbatch --cpus-per-task=40 --mem-per-cpu=2000M --time=24:00:00 \
+  scripts/wulver_de_body.sh results/de_loco_v2_x10_pop40_cold_2026-12-21 \
+  --config configs/score_locomotion_v2.json --box 10 --pop 40 --mutation 0.5,1.0 --maxiter 150 --tol 0 --seed 2
+```
+
+### Pull results back when done (from Mac):
+```bash
+cd ~/Documents/NJIT/Research/DistributionOfOscillators/Code/DistrbutionOfOscillators
+rsync -av cba25@wulver.njit.edu:/project/diekman/cba25/doo/results/de_loco_v2_x10_pop40_cold_2026-12-21/ \
+  results/de_loco_v2_x10_pop40_cold_2026-12-21/
+```

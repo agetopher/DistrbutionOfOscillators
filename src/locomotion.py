@@ -12,7 +12,8 @@ Stage 2 (mechanical rod readout via ``src/body.py``):
         J_c = w_speed * min(max(0, 1 - speed_cmd / v_ref), speed_cap)
             + w_straight * (1 - signed_straightness)
             + w_stability * min(phase_drift_cycles + amp_drift_frac, score_cfg.stability_cap)
-            + w_freq * band_distance(frequency_hz, score_cfg.freq_band),
+            + w_freq * band_distance(frequency_hz, score_cfg.freq_band)
+            + w_asym * max(0, pk_asym - asym_tol),
     where ``speed_cmd`` is directed velocity in the commanded direction (+ = right way, - = wrong way) and
     ``signed_straightness`` = disp_cmd / path in [-1, +1] (preventing straight wrong-way travel from being
     rewarded).  ``body_speed_fwd`` (+ = forward / head-first, - = backward / tail-first) is also logged.
@@ -30,7 +31,7 @@ import metrics
 import model
 import score
 
-LOCO_TERMS = ("speed", "straight", "stability", "freq")
+LOCO_TERMS = ("speed", "straight", "stability", "freq", "asym")
 BODY_COLUMNS = (
     "body_ran",
     "body_speed_cmd",
@@ -43,6 +44,7 @@ BODY_COLUMNS = (
     "loco_straight_term",
     "loco_stability_term",
     "loco_freq_term",
+    "loco_asym_term",
 )
 
 
@@ -55,6 +57,8 @@ class LocomotionConfig:
     w_straight: float = 1.0
     w_stability: float = 1.0
     w_freq: float = 2.0  # smooth penalty outside score_cfg.freq_band ([0.25, 0.60] Hz)
+    w_asym: float = 0.0  # smooth D-V peak-asymmetry penalty above asym_tol (0 = off for v1 compatibility)
+    asym_tol: float = 0.08  # free peak-asymmetry band [0, asym_tol] (matches ScoreConfig.asym_tol)
     f_max_hz: float = 1.0  # Stage-1 upper frequency gate (Hz); <= 0 disables hard upper cap
     speed_cap: float = 4.0  # upper bound on speed_term for fast wrong-way motion (must be >= 1.0)
     body_ends: str = "held"  # 'held' | 'zero'
@@ -68,7 +72,7 @@ class LocomotionConfig:
     penalty: float = 1000.0
 
     def __post_init__(self):
-        for name in ("v_ref", "w_speed", "w_straight", "w_stability", "w_freq", "f_max_hz", "speed_cap", "body_K", "body_amp", "command_min_weight", "penalty"):
+        for name in ("v_ref", "w_speed", "w_straight", "w_stability", "w_freq", "w_asym", "asym_tol", "f_max_hz", "speed_cap", "body_K", "body_amp", "command_min_weight", "penalty"):
             val = getattr(self, name)
             if isinstance(val, (int, float, np.number)) and not isinstance(val, bool):
                 object.__setattr__(self, name, float(val))
@@ -77,9 +81,11 @@ class LocomotionConfig:
         """Return a list of validation error strings (empty when valid)."""
         out = []
         fin = lambda x: isinstance(x, (int, float, np.number)) and not isinstance(x, bool) and bool(np.isfinite(x))  # noqa: E731
-        for name in ("w_speed", "w_straight", "w_stability", "w_freq", "f_max_hz"):
+        for name in ("w_speed", "w_straight", "w_stability", "w_freq", "w_asym", "f_max_hz"):
             if not (fin(getattr(self, name)) and getattr(self, name) >= 0.0):
                 out.append(f"{name} must be finite and >= 0")
+        if not (fin(self.asym_tol) and 0.0 <= self.asym_tol <= 1.0):
+            out.append("asym_tol must be finite and in [0, 1]")
         for name in ("v_ref", "body_K", "body_amp", "penalty"):
             if not (fin(getattr(self, name)) and getattr(self, name) > 0.0):
                 out.append(f"{name} must be finite and > 0")
@@ -116,6 +122,7 @@ class LocomotionConfig:
             + self.w_straight * 2.0
             + self.w_stability * float(scfg.stability_cap)
             + self.w_freq * f_max_dist
+            + self.w_asym * max(0.0, 1.0 - self.asym_tol)
         )
 
     def to_dict(self):
@@ -203,11 +210,16 @@ def stage1_failure(rec, loco_cfg=None):
             return "undefined:freq"
         if loco_cfg.f_max_hz > 0.0 and f > loco_cfg.f_max_hz:
             return "freq_too_high"
+    if loco_cfg.w_asym > 0.0:
+        if "pk_asym" not in rec:
+            raise ValueError("row missing asymmetry column (pk_asym)")
+        if not np.isfinite(score.as_float(rec.get("pk_asym"))):
+            return "undefined:asym"
     return ""
 
 
 def locomotion_terms(speed_cmd, straightness, rec, loco_cfg=None, score_cfg=None):
-    """Unweighted (speed, straight, stability, freq) terms for a passing run."""
+    """Unweighted (speed, straight, stability, freq, asym) terms for a passing run."""
     loco_cfg = LocomotionConfig() if loco_cfg is None else loco_cfg
     scfg = metrics.ScoreConfig() if score_cfg is None else score_cfg
     v = score.as_float(speed_cmd)
@@ -225,7 +237,12 @@ def locomotion_terms(speed_cmd, straightness, rec, loco_cfg=None, score_cfg=None
         freq_t = metrics.band_distance(f, scfg.freq_band) if np.isfinite(f) else np.nan
     else:
         freq_t = 0.0
-    return {"speed": speed_t, "straight": straight_t, "stability": stab_t, "freq": freq_t}
+    if loco_cfg.w_asym > 0.0:
+        asym = score.as_float(rec.get("pk_asym"))
+        asym_t = float(max(0.0, asym - loco_cfg.asym_tol)) if np.isfinite(asym) else np.nan
+    else:
+        asym_t = 0.0
+    return {"speed": speed_t, "straight": straight_t, "stability": stab_t, "freq": freq_t, "asym": asym_t}
 
 
 def _attach_body(rec, ran=False, speed_cmd=np.nan, command="AVB", straight=np.nan, body_wall_s=np.nan, message="", terms=None):
@@ -246,6 +263,7 @@ def _attach_body(rec, ran=False, speed_cmd=np.nan, command="AVB", straight=np.na
         loco_straight_term=score.as_float(t.get("straight", np.nan)),
         loco_stability_term=score.as_float(t.get("stability", np.nan)),
         loco_freq_term=score.as_float(t.get("freq", np.nan)),
+        loco_asym_term=score.as_float(t.get("asym", np.nan)),
     )
 
 
@@ -304,6 +322,7 @@ def evaluate_one(params, command, ic="rest", ic_seed=0, score_cfg=None, loco_cfg
         + loco_cfg.w_straight * terms["straight"]
         + loco_cfg.w_stability * terms["stability"]
         + loco_cfg.w_freq * terms["freq"]
+        + loco_cfg.w_asym * terms["asym"]
     )
     if not np.isfinite(Jc):
         _attach_body(rec, ran=True, speed_cmd=v, command=command, straight=s, body_wall_s=tb, message=msg, terms=terms)
