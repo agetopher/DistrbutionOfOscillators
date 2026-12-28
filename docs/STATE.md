@@ -1,28 +1,31 @@
-# State (2026-12-21)
+# State (2026-12-28)
 
 ## Current object
-**First 40-core `simple-worm` locomotion DE runs (v1) analyzed (`19,012` body runs, confirming the 7-param homogeneous ceiling + exposing a dorsal-twitch cheat); v2 reweighted locomotion objective (`w_speed=3.0, w_straight=1.0, w_asym=2.0`) built, tested, and submitted cold-start on Wulver.** Staying on the 7-parameter model to map its true un-exploited locomotion ceiling and loss-landscape geometry before adding Phase 4 mechanisms.
+**v2 locomotion cold-start finished on Wulver (2026-12-21 12:00) and was analyzed locally on 2026-12-25; logs catch up today.** Best `J = 4.424` (`g147 m29`) crawls both ways in the 30 s window (`+0.071 / −0.159 L/s`) but stays short-span (`P/A = +0.09 / −0.04`), sits above the `0.60 Hz` band, and AVB drifts by 70–90 s. The 7-param homogeneous `|P/A| > 0.25` ceiling still holds (`0 / 1,207` v2; `0 / 2,796` v1+v2). A first PCA landscape map of existing evals was drawn; no new landscape simulations.
 
-## In flight (Wulver, submitted 2026-12-21 ~07:27, conda env `simple-worm-scripts`)
-- `results/de_loco_v2_x10_pop40_cold_2026-12-21`: cold-start `--box 10 --pop 40 --mutation 0.5,1.0 --maxiter 150 --tol 0 --seed 2` (`configs/score_locomotion_v2.json`, 40 cores, `2000M`/core, 24 h).
-- `testing` = v2 locomotion commit (this update, local only, not pushed).
+## In flight
+- None. `testing` @ `8e0d248` (local only, not pushed). Session logs updated 2026-12-28, uncommitted until Chris asks.
 
 ## Last results (each with tested scope)
-- **Wulver v1 locomotion DE (`results/de_loco_x10_pop40_2026-12-20` seeded & `..._cold_2026-12-20` cold, `150` gens, `72,480` ODEs, `19,012` `simple-worm` runs, `ends="held"`, `K=10`, `+ fwd / − bwd`):**
-  - Confirmed the 7-param homogeneous ceiling directly in `simple-worm`: `0 / 1,589` all-6-passing candidates reached `AVB > +0.25` & `AVA < −0.25` (cumulative `0 / 127,418` across fictive + locomotion); fastest simultaneous bidirectional speed topped out at `0.0317 L/s` (`min(v_AVB, −v_AVA)`), while single-direction AVA hit `−0.136 L/s` (`s = +0.62`, `0.47 Hz`) via a 6-segment intra-segment muscle ratchet (`fast_ava`, `g107 m2`).
-  - Exposed three regimes (`results/movies_2026-12-20_loco/` real-time 20 s MP4s + kymograms + 90 s checks): (1) **dorsal-twitch cheat** `seeded g134 m3` (`J = 2.139`, `cold g130 m35` `J = 2.419`, `asym = 0.75`, inching straight `+0.037 / −0.013 L/s`), (2) **`smooth_bidir`** `g103 m30` (`J = 2.369`, `asym = 0.05–0.11`, rest `+0.059 / −0.048 L/s`, 90 s steady `AVB P/A → +0.269`), (3) **`fast_ava`** `g107 m2` (`J = 2.344`, `−0.136 L/s` AVA, stalled `+0.014 L/s` AVB).
-  - Frequency gate (`f_max_hz = 1.0 Hz, w_freq = 2.0`) completely eliminated high-frequency thrashing (all survivors `0.29–0.50 Hz`, saving `74%` of body compute).
-- **Locomotion v2 reweight (`configs/score_locomotion_v2.json`, `src/locomotion.py`):** added backward-compatible `w_asym` (`default 0.0`) + `asym_tol = 0.08`, set `w_speed = 3.0, w_straight = 1.0, w_asym = 2.0`. Re-scoring all `1,589` v1 passing candidates dropped both twitch cheats from `#1` → `#302/#307`, putting clean symmetric waves across the entire top 10 (`fast_ava #1`, `smooth_bidir #3`). Full `pytest -q`: **100 passed, 2 skipped** (including real `simple-worm` parity & DE+resume).
+- **Wulver v2 cold-start (`results/de_loco_v2_x10_pop40_cold_2026-12-21`, `×10`, `pop 40`, `150` gens, seed 2, `configs/score_locomotion_v2.json`, `36,240` ODEs, `13,479` body runs):** 40/40 finite from gen 44; best `J` `7.390 → 4.424`; median finite `J = 5.414`; `std/mean = 0.066`. All-6-passing candidates: `1,207`. Stage-1 skipped `62.8%` of body runs.
+- **Ceiling (30 s / last 20 s, mean of 3 starts, `K=10` held):** `0 / 1,207` v2 passers reached `AVB P/A > +0.25` and `AVA P/A < −0.25` (same at `0.30`). Combined with v1: `0 / 2,796`. Fastest simultaneous bidirectional speed is the winner itself, `min(v_AVB, −v_AVA) = 0.071 L/s`. Only `427 / 1,207` passers had both commands inside `0.25–0.60 Hz`.
+- **90 s Mac checks (2026-12-25; 3 starts × 2 commands; rest-start `70–90 s` body at `K=10` held):**
+  - `g147 m29` (`G_syne 0.0959, G_syni 0.0106, G_gap 0.0099, I_AVA 21.07, I_AVB 11.35, tau_w 1967, g_w 2.47`): AVA steady and backward (`−0.168 L/s`, `pd = 0.0001`); AVB still forward (`+0.093 L/s`) but drifts (`pd = 0.22`, `amp_drift = 0.52`). `pk_asym = 0.17 / 0.22`.
+  - `g103 m08` (`J = 4.869`, `tau_w 917`): cleaner (`asym ≈ 0.08 / 0.07`); AVB stays short (`P/A +0.21`, `+0.024 L/s`); AVA span grows to `P/A −0.59` and crawls `−0.091 L/s`.
+  - `g141 m15` (`J = 4.926`): AVB `P/A` flips to `−0.90` by 70–90 s.
+- **Landscape look (`results/landscape_2026-12-25/`, zero new simulations):** PCA of fictive P3c + loco v1/v2 passing clouds (`PC1+PC2 = 71.4%` of log-space variance). Fictive and locomotion searches occupy different regions; adding straightness reorders the fictive ranking.
 
 ## Next (ordered)
-1. Sync `results/de_loco_v2_x10_pop40_cold_2026-12-21` when Wulver finishes (`docs/wulver_locomotion_commands.md`), inspect convergence, top crawlers, 90 s stability, and movies.
-2. Explore 7D loss-landscape structure across loss functions (fictive vs. v1 vs. v2 locomotion) via parallel finite-difference gradients / local Hessians / basin bridges on our existing solver, while Chris reads up on gradient-based methods for the 7-param model.
-3. **[For Vault — Winter Break]** Signal-processing & slender-body mechanics study plan (`docs/HANDOFF.md` `2026-12-08 11:00`).
+1. Chris inspects the v2 finalists, 90 s kymograms, movies (`results/movies_2026-12-25_loco_v2/`), and landscape plots.
+2. Decide whether to continue 7D landscape mapping (basin bridges + finite-diff gradients/Hessians) or unlock the first Phase 4 mechanism.
+3. **[For Vault]** Log the completed v2 run and 12/25 analysis; winter-break study plan remains in `docs/HANDOFF.md` `2026-12-08 11:00`.
 
 ## Decisions waiting for Chris
-- After the v2 cold-start run lands: decide whether to map the 7D loss landscape (bridges + finite-diff L-BFGS-B / Hessian curvature) across our discovered basins or move to Phase 4 biological mechanisms (`G_gap` motifs, proprioception, `drive_gradient`).
+- After seeing the v2 finalists: map the 7D loss landscape across discovered basins, or move to Phase 4 (`G_gap` motifs, proprioception, `drive_gradient`).
+- Whether the v2 winner's remaining defects (`pk_asym > 0.08`, `f > 0.60 Hz`, AVB 90 s drift, short `P/A`) are enough to stop squeezing the 7-param model.
 
 ## Caveats to remember
-- `src/body.py` returns `+ = commanded direction`; `src/locomotion.py` logs both `body_speed_cmd` and unified `body_speed_fwd` (`+ fwd / − bwd`).
-- Always run 90 s `duration` on locomotion-DE finalists (check `unwrap_flag=True` winners directly via `locomotion.evaluate_one` / `body_kymograms.py --force-body` since `analyze_solution.py` enforces `unwrap_flag`).
-- Automated `reviewer` subagent hit quota (429) on the v2 diff; lead audited diff and backward-compatibility directly (all 100 fast/locomotion tests pass).
+- `src/body.py` returns `+ = commanded direction`; `src/locomotion.py` logs `body_speed_fwd` (`+ fwd / − bwd`).
+- Always run 90 s `duration` on locomotion-DE finalists; 30 s scores can hide later drift or `P/A` growth (`g103 m08` AVA).
+- v2 `w_asym` dropped the old twitch cheats in re-scoring, but the live v2 winner still has `pk_asym ≈ 0.17–0.22`.
+- 12/25 analysis outputs are gitignored under `results/`; they were never committed.
