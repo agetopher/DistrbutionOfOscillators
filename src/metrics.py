@@ -110,17 +110,17 @@ class ScoreConfig:
     ui_gate: str = "in_band"  # 'in_band' | 'always' | 'abs_pa_floor' | 'max_outside' | 'smooth' | 'off' (see score.ui_term)
     ui_pa_floor: float = 0.2
     ui_tol: float = 0.0
-    ui_cap: float = 0.4
+    ui_cap: float = 0.4  # None = no ceiling; historical configs keep 0.4
     pa_bands: dict = field(default_factory=lambda: {"AVB": (1.24, 1.63), "AVA": (-1.43, -0.71)})
     freq_band: tuple = (0.25, 0.6)
     weights: tuple = (1.0, 1.0, 0.5, 0.5, 5.0)  # (pa, dv_phase, freq, linearity, ui)
     stability_weight: float = 0.0
-    stability_cap: float = 4.0
+    stability_cap: float = 4.0  # None = no ceiling; historical configs keep 4.0
     enforce_drift_flag: bool = False
     wrong_step_weight: float = 0.0
     dc_weight: float = 0.0
     dc_tol: float = 0.05
-    dc_cap: float = 2.0
+    dc_cap: float = 2.0  # None = no ceiling; historical configs keep 2.0
     asym_weight: float = 0.0
     asym_tol: float = 0.08
     mid_amp_weight: float = 0.0
@@ -135,7 +135,10 @@ class ScoreConfig:
         sf = lambda name, v: object.__setattr__(self, name, v)  # noqa: E731
         for f in fields(self):
             if f.type is float:
-                sf(f.name, float(getattr(self, f.name)))
+                val = getattr(self, f.name)
+                if val is None and f.name in ("ui_cap", "stability_cap", "dc_cap"):
+                    continue
+                sf(f.name, float(val))
         k = float(self.ensemble_k)
         if not math.isfinite(k) or k != int(k):
             raise ValueError(f"invalid ScoreConfig: ensemble_k={self.ensemble_k!r} is not an integer")
@@ -166,9 +169,17 @@ class ScoreConfig:
                      "stability_weight", "wrong_step_weight", "dc_weight", "dc_tol", "asym_weight", "mid_amp_weight"):
             if not (fin(getattr(self, name)) and getattr(self, name) >= 0):
                 out.append(f"{name} must be finite and >= 0")
-        for name in ("ui_cap", "stability_window_ms", "stability_step_ms", "drift_limit", "stability_cap", "dc_cap"):
+        for name in ("stability_window_ms", "stability_step_ms", "drift_limit"):
             if not (fin(getattr(self, name)) and getattr(self, name) > 0):
                 out.append(f"{name} must be finite and > 0")
+        for name in ("ui_cap", "stability_cap", "dc_cap"):
+            val = getattr(self, name)
+            if val is None:
+                continue
+            if not (fin(val) and val > 0):
+                out.append(f"{name} must be finite and > 0, or null for no ceiling")
+        if self.ui_gate == "max_outside" and self.ui_cap is None:
+            out.append("ui_gate='max_outside' requires a finite ui_cap")
         if self.ui_gate == "smooth" and not (fin(self.ui_pa_floor) and self.ui_pa_floor > 0):
             out.append("ui_pa_floor must be finite and > 0 when ui_gate='smooth'")
         if not (fin(self.unwrap_limit) and 0 < self.unwrap_limit <= 0.5):
@@ -188,8 +199,9 @@ class ScoreConfig:
                 out.append(f"pa_bands[{c}] must be (lo, hi) finite with lo <= hi")
         if len(self.freq_band) != 2 or not all(fin(x) for x in self.freq_band) or self.freq_band[0] > self.freq_band[1]:
             out.append("freq_band must be (lo, hi) finite with lo <= hi")
-        if not out and self.penalty <= self.max_valid_objective():
-            out.append(f"penalty={self.penalty} must exceed the maximum valid J_c {self.max_valid_objective():.3f}")
+        upper = self.max_valid_objective()
+        if not out and math.isfinite(upper) and self.penalty <= upper:
+            out.append(f"penalty={self.penalty} must exceed the maximum valid J_c {upper:.3f}")
         return out
 
     def validate(self):
@@ -197,15 +209,19 @@ class ScoreConfig:
         return self.problems()
 
     def max_valid_objective(self):
-        """Upper bound of J_c for a run that is not failed: sum_i w_i * (largest value term i can take)."""
+        """Upper bound of J_c for a run that is not failed: sum_i w_i * (largest value term i can take).
+        A null cap leaves that term unbounded, so the returned bound is infinite."""
         span = 5.0 * self.unwrap_limit  # |P/A| <= five steps within the limit
         pa = max(max(lo + span, span - hi, 0.0) for lo, hi in self.pa_bands.values())
         freq = max(self.freq_band[0] - self.f_min_hz, F_MAX_HZ - self.freq_band[1], 0.0)
         w = self.weights
-        return (w[0] * pa + w[1] * 0.5 + w[2] * freq + w[3] * 1.0 + w[4] * self.ui_cap
-                + self.stability_weight * self.stability_cap
+        ui_bound = math.inf if self.ui_cap is None else self.ui_cap
+        stab_bound = math.inf if self.stability_cap is None else self.stability_cap
+        dc_bound = math.inf if self.dc_cap is None else self.dc_cap
+        return (w[0] * pa + w[1] * 0.5 + w[2] * freq + w[3] * 1.0 + w[4] * ui_bound
+                + self.stability_weight * stab_bound
                 + self.wrong_step_weight * span
-                + self.dc_weight * self.dc_cap
+                + self.dc_weight * dc_bound
                 + self.asym_weight * max(0.0, 1.0 - self.asym_tol)
                 + self.mid_amp_weight * self.mid_amp_floor)
 

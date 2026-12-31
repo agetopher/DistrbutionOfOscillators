@@ -261,3 +261,12 @@ Brief: `docs/briefs/2026-12-19_locomotion_de.md`. Built directly on feature bran
 
 ## 2026-12-30 — No-floor UI / DC / peak-asymmetry configs
 Removed the zero-score hinges Chris objected to on 29 December by adding `configs/score_ground_up_smooth_nofloor.json` and `configs/score_locomotion_v2_nofloor.json` (`ui_tol`, `dc_tol`, `asym_tol` set to 0). Scoring code still supports the old hinges so historical configs re-score unchanged. Caps, `ui_pa_floor`, `mid_amp_floor`, bands, and `drift_limit` unchanged. Fast suite: `100 passed, 3 skipped`. HPC job not submitted (Wulver SSH auth failed). Commands: `docs/wulver_nofloor_commands.md`.
+
+## 2026-12-30 — Remove scoring ceilings from no-floor configs
+Chris asked to remove the UI, DC, stability, and locomotion speed caps. Those fields now accept `null` (no ceiling). The no-floor production configs set all four to null. Historical configs keep the old numeric caps. `max_outside` still requires a finite `ui_cap`. Fast suite: `100 passed, 3 skipped`. Branch: `cursor/remove-loss-caps-d8f4`.
+
+## 2026-12-30 — Fictive uncapped no-floor HPC round chosen first
+Chris chose the fictive search and said it goes first. Commands in `docs/wulver_nofloor_commands.md` now submit `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30` with `configs/score_ground_up_smooth_nofloor.json`. Config load check passed. Wulver SSH still fails noninteractive auth, so no job was submitted.
+
+## 2026-12-30 — Chris submitted the fictive Wulver runs
+Chris reported that he sent the runs and will bring them back before merging, so the new fictive result can be compared with Phase 3c. PR #7 stays open. This machine still cannot query the Wulver queue.

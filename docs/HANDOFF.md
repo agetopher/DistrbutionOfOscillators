@@ -830,3 +830,50 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The 29 December meeting did not happen; we removed the free allowances that let small UI, DC, and peak-asymmetry errors score as zero, and the next cluster search is ready once we can log in to Wulver and choose fictive versus locomotion scoring.
 - Decisions needed: (1) which search to run next: fictive Phase 3c-style `×10` `pop 100` with `score_ground_up_smooth_nofloor.json`, or locomotion v2 cold-start `×10` `pop 40` with `score_locomotion_v2_nofloor.json`; (2) whether the UI cap, P/A bands, and frequency bands should stay; (3) Wulver login from this machine, since SSH currently offers only interactive/GSSAPI auth.
 - Commits / branches / files: `testing`; `src/score.py`, `src/locomotion.py`, `configs/score_ground_up_smooth_nofloor.json`, `configs/score_locomotion_v2_nofloor.json`, `tests/test_ground_up_loss.py`, `tests/test_locomotion.py`, `docs/wulver_nofloor_commands.md`, `docs/DEV_LOG.md`, `docs/STATE.md`, `docs/HANDOFF.md`. [Flag for Vault: 29 December meeting not held; no-floor loss prepared; HPC job not submitted.]
+
+## 2026-12-30 19:16 — Scoring ceilings removed from the no-floor production configs
+- What was done: Chris asked why the loss has ceilings, then said they should not matter if solutions score well below them, then asked to remove them unless there was a justified scientific reason. The caps were engineering rails, not biological thresholds, so they were removed from the next-round configs. `ui_cap`, `dc_cap`, `stability_cap`, and locomotion `speed_cap` are now null in `configs/score_ground_up_smooth_nofloor.json` and `configs/score_locomotion_v2_nofloor.json`. Historical configs keep the old numeric caps so old rows can still be re-scored. `null` means the term is not clipped. `max_outside` still requires a finite `ui_cap`.
+- Result (tested scope: Mac fast suite, `~/miniconda3/envs/simple-worm-scripts/bin/python -m pytest -q`: `100 passed, 3 skipped`. No new DE or body simulations):
+  - Uncapped terms: UI `0.53` now scores `0.53` instead of `0.4`; DC `5.0` now scores `5.0` instead of `2.0`; stability `0.4 + 1.8` now scores `2.2`; locomotion wrong-way speed `−5.0 L/s` now scores `1 − (−5)/0.22` instead of `4`.
+  - Historical configs still cap UI at `0.4` and DC at `2.0`.
+  - Because DC and wrong-way speed have no finite maximum, `max_valid_objective()` is infinite and the old `penalty > max valid J` check is skipped for these configs. Penalty remains `1000`.
+- Why it matters: a worse UI, DC offset, drift, or wrong-way crawl now keeps costing more, instead of flattening at an arbitrary ceiling.
+- Say it to a collaborator: We removed the scoring ceilings from the next-round loss, so a worse waveform defect keeps increasing the cost instead of saturating at a fixed cap.
+- Decisions needed: (1) which search to run next: fictive Phase 3c-style `×10` `pop 100` with `score_ground_up_smooth_nofloor.json`, or locomotion v2 cold-start `×10` `pop 40` with `score_locomotion_v2_nofloor.json`; (2) whether the P/A bands and frequency bands should stay; (3) Wulver login from this machine.
+- Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `src/metrics.py`, `src/score.py`, `src/locomotion.py`, `configs/score_ground_up_smooth_nofloor.json`, `configs/score_locomotion_v2_nofloor.json`, `tests/test_ground_up_loss.py`, `tests/test_locomotion.py`, `docs/wulver_nofloor_commands.md`, `docs/DEV_LOG.md`, `docs/STATE.md`, `docs/HANDOFF.md`. [Flag for Vault: scoring caps removed from next-round configs.]
+
+## 2026-12-30 19:20 — Next HPC search is the fictive uncapped no-floor round, and it goes first
+- What was done: Chris chose the fictive search and said it needs to be done first. Logged that decision. Updated `docs/wulver_nofloor_commands.md` so the next submitted job is the Phase 3c-style fictive run with `configs/score_ground_up_smooth_nofloor.json` (`×10`, `pop 100`, dithered mutation, `300` generations). Locomotion commands stay in the file but are marked as waiting. Rechecked Wulver SSH and reloaded the fictive config locally. No job was submitted.
+- Result (tested scope: Mac config load only; Wulver SSH; no new DE):
+  - `score_ground_up_smooth_nofloor.json` loads with floors `0` and caps null. `dc_h1 = 5` scores `5`; stability `2.2` scores `2.2`.
+  - Wulver still answers, then rejects noninteractive login: `Permission denied (gssapi-keyex,gssapi-with-mic,keyboard-interactive)`. No job id.
+  - Reserved output: `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30`.
+- Why it matters: the next cluster search is now specified. It will test whether removing the floors and caps changes the 7-parameter fictive result before any locomotion rerun.
+- Say it to a collaborator: The next cluster run is the fictive search with the free allowances and scoring ceilings removed; locomotion waits until that run is done.
+- Decisions needed: (1) Wulver login, so the fictive job can be submitted; (2) whether the P/A bands and frequency bands should stay.
+- Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `docs/wulver_nofloor_commands.md`, `docs/DEV_LOG.md`, `docs/STATE.md`, `docs/HANDOFF.md`. [Flag for Vault: fictive uncapped no-floor round chosen first; HPC job not submitted.]
+
+## 2026-12-30 19:26 — Chris submitted the fictive runs; merge waits until the results are compared with Phase 3c
+- What was done: Chris reported that he sent the runs. He will bring them back before the PR, so we can see whether anything differs from the previous fictive result. Logged that hold. Did not merge PR #7. This machine still cannot log in to Wulver, so the job ids and output paths were not verified here.
+- Result (tested scope: Chris's report only; no new local simulations; Wulver SSH from this machine still fails):
+  - Runs are in flight on Wulver, submitted by Chris.
+  - Comparison baseline remains Phase 3c `×10` `pop 100`: `J = 1.331`, `P/A ≈ +0.170 / −0.185`, same central parameter valley, `0 / 125,829` full-span bidirectional steady candidates.
+  - Raw `J` will not match Phase 3c, because the floors and caps changed. The comparison is the waves, spans, parameters, and whether the homogeneous ceiling moved.
+- Why it matters: the scoring change should be judged by the returned search, not by merging the code first.
+- Say it to a collaborator: The new fictive cluster runs are submitted; we will compare them with the previous fictive search before merging the scoring change.
+- Decisions needed: none until the results come back. Then: did the new loss change the fictive result, and should PR #7 merge?
+- Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `docs/STATE.md`, `docs/HANDOFF.md`, `docs/DEV_LOG.md`. [Flag for Vault: fictive runs submitted by Chris; merge held pending comparison.]
+
+## 2026-12-31 12:44 — Uncapped no-floor fictive run finished; ceiling holds, and the winner is a reversed short wave
+- What was done: Chris copied back `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30/` (`gen_0000`–`gen_0300`, `evals.csv`, `run.json`). Compared it with Phase 3c `×10` `pop 100` on waves, `P/A`, parameters, and the full-span ceiling. Re-scored both stored winners under both losses. Ran a 90 s fictive check of the new winner only. No body simulation. PR #7 was not merged.
+- Result (tested scope: returned 30 s DE rows, `18,326` all-6-passing candidates; one 90 s fictive rerun of the winner; re-score of the two stored winner row sets):
+  - Run finished with the no-floor config: floors `0`, caps null, objective hash `a9cf31cfa511`. `100/100` finite at gen 300. Combined best `J = 1.918`, median finite `J = 1.991`. Raw `J` is not comparable to Phase 3c `J = 1.331`.
+  - Winner (`G_syne 0.093, G_syni 0.126, G_gap 0.0124, I_AVA 6.91, I_AVB 5.77, tau_w 3090, g_w 1.26`) is outside the Phase 3c valley on 6 of 7 parameters. 30 s mean `P/A −0.036 / −0.053`, frequencies `0.225 / 0.265 Hz`. Phase 3c 30 s means were `+0.149 / −0.183`.
+  - Last generation: `0/100` members have AVB mean `P/A > 0` (Phase 3c: `96/100`).
+  - Ceiling, all-6-passing and both spans on all starts at `0.25`: `0 / 18,326`. Same rule reproduced the Phase 3c `×10` count `17,304`.
+  - 90 s fictive check: all 6 starts stay rhythmic; rest 70–90 s `P/A −0.056 / −0.059`.
+  - Re-score: under the new loss the Phase 3c winner’s combined `J` is about `2.00`, worse than `1.918`. Under the old Phase 3c loss the new winner scores about `1.60`, worse than `1.331`. The ranking flipped. The new winner pays a larger `P/A` cost and a smaller UI, DC, and asymmetry cost.
+- Why it matters: removing the floors and caps changed which fictive point the search prefers, and it did not produce a full-span bidirectional wave.
+- Say it to a collaborator: The new fictive search finished and still found no full-span wave in both directions; its best point is a steady short wave whose forward command runs the wrong way.
+- Decisions needed: whether PR #7 merges; whether the P/A and frequency bands should stay.
+- Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `docs/STATE.md`, `docs/HANDOFF.md`. Gitignored outputs: `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30/`, `results/nofloor_fictive_2026-12-31/`. [Flag for Vault: no-floor fictive run compared with Phase 3c; ceiling holds; winner wave reversed.]

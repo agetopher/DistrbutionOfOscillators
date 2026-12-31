@@ -1,29 +1,28 @@
-# State (2026-12-30)
+# State (2026-12-31)
 
 ## Current object
-**29 December 2026 group meeting did not happen.** After the 29 December loss walkthrough, Chris asked to remove the zero-score floors on the terms discussed and to run a new HPC round with that loss. The three dead zones from that discussion are now off in new production configs: UI `ui_tol 0.08 → 0`, DC `dc_tol 0.05 → 0`, peak asymmetry `asym_tol 0.08 → 0` (fictive and locomotion v2). Caps and the other allowances are unchanged. No cluster job is running.
+**The uncapped no-floor fictive run is back and differs from Phase 3c.** The full-span ceiling still holds: `0 / 18,326` all-6-passing candidates reached AVB `P/A > +0.25` and AVA `P/A < −0.25`. The winner is a steady short wave with AVB running the wrong way (`P/A ≈ −0.036 / −0.053`). PR #7 stays unmerged until Chris decides.
 
 ## In flight
-- None. `testing` holds the no-floor configs and tests. HPC submission is blocked: Wulver SSH reached the host, then `Permission denied (gssapi-keyex,gssapi-with-mic,keyboard-interactive)`.
-- Ready commands: `docs/wulver_nofloor_commands.md`. Reserved outputs: `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30`, `results/de_loco_v2_nofloor_x10_pop40_cold_2026-12-30`.
+- None. Results are in `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30/`. Comparison note: `results/nofloor_fictive_2026-12-31/comparison.md`.
+- Scoring-code PR: https://github.com/agetopher/DistrbutionOfOscillators/pull/7 on `cursor/remove-loss-caps-d8f4`.
 
 ## Last results (each with tested scope)
-- **No-floor configs (Mac, fast `pytest -q`: `100 passed, 3 skipped`):** small UI, DC, and peak-asymmetry values that used to score `0` now score from zero. Historical `score_ground_up_smooth.json` and `score_locomotion_v2.json` still carry the old hinges.
-- **v2 locomotion cold-start (2026-12-21 / analyzed 2026-12-25 and 2026-12-28; 30 s / last 20 s, `K=10` held):** best `J = 4.424` (`g147 m29`) crawls both ways (`+0.071 / −0.159 L/s`) but stays short-span; `0 / 1,207` v2 passers reached `|P/A| > 0.25` both ways. Combined with v1: `0 / 2,796`.
-- **90 s Mac checks (2026-12-25):** `g147 m29` AVB still forward but drifts; `g103 m08` is the cleaner wave.
+- **No-floor fictive DE (`×10`, pop 100, 300 gens, 30 s / last 20 s):** finished, `100/100` finite at gen 300. Winner `G_syne 0.093, G_syni 0.126, G_gap 0.0124, I_AVA 6.91, I_AVB 5.77, tau_w 3090, g_w 1.26`. 30 s mean `P/A −0.036 / −0.053`, `f 0.225 / 0.265 Hz`. Combined `J = 1.918`, not comparable to Phase 3c `J = 1.331`.
+- **90 s fictive check of that winner:** all 6 starts stay rhythmic. Rest 70–90 s `P/A −0.056 / −0.059`. No body run.
+- **Re-score of the two stored winners:** under the new loss, Phase 3c winner combined `J ≈ 2.00` and the new winner `J = 1.918`. Under the old Phase 3c loss, the new winner scores about `1.60` and the Phase 3c winner remains `1.331`.
+- **Phase 3c baseline:** `P/A ≈ +0.170 / −0.185` at 90 s, `0` full-span bidirectional passers.
 
 ## Next (ordered)
-1. Chris picks the next HPC search: fictive Phase 3c-style `×10` `pop 100`, or locomotion v2 cold-start `×10` `pop 40`.
-2. Log in to Wulver, sync the no-floor config, and submit the matching command in `docs/wulver_nofloor_commands.md`. Do not start a long local DE instead.
-3. After that run lands: 90 s checks on finalists, then landscape mapping vs Phase 4.
+1. Chris decides whether PR #7 merges, given that the new loss changed the fictive winner and did not break the ceiling.
+2. If the new winner is kept for follow-up: body/90 s movies. Locomotion still waits.
 
 ## Decisions waiting for Chris
-- Fictive no-floor round vs locomotion v2 no-floor round. The 29 December walkthrough was mostly the fictive loss; the last HPC round was locomotion v2.
-- Whether `ui_cap`, the P/A bands, and the frequency bands should stay. They were discussed or distinguished, and were not removed.
-- Wulver access from this machine.
+- Merge of PR #7.
+- Whether the P/A bands and the frequency bands should stay. The new winner's AVB frequency is `0.225 Hz`, just below the `0.25 Hz` band.
 
 ## Caveats to remember
-- `src/body.py` returns `+ = commanded direction`; `src/locomotion.py` logs `body_speed_fwd` (`+ fwd / − bwd`).
-- Always run 90 s `duration` on locomotion-DE finalists; 30 s scores can hide later drift.
-- `docs/loss/loss_functions.tex` still describes the old hinges (`ui_tol 0.08`, `dc_tol 0.05`, `asym_tol 0.08`).
-- Old rows re-score under the historical configs; the no-floor files are new names on purpose.
+- Raw `J` is not comparable across the two losses.
+- Ceiling counts use 30 s DE rows.
+- `run.json` git hash is the same dirty hash as the Phase 3c Wulver record; the config and objective hash show the no-floor settings were used.
+- `docs/loss/loss_functions.tex` still describes the old hinges and caps.
