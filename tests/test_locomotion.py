@@ -70,9 +70,15 @@ def test_config_validation_and_json():
     assert loco_cfg_nf.w_speed == 3.0 and loco_cfg_nf.w_asym == 2.0
     assert loco_cfg_nf.asym_tol == 0.0
     assert (score_cfg_nf.ui_tol, score_cfg_nf.dc_tol, score_cfg_nf.asym_tol) == (0.0, 0.0, 0.0)
-    assert loco_cfg_nf.penalty > loco_cfg_nf.max_valid_objective(score_cfg_nf)
+    assert loco_cfg_nf.speed_cap is None
+    assert score_cfg_nf.stability_cap is None
+    assert not np.isfinite(loco_cfg_nf.max_valid_objective(score_cfg_nf))
     rec_nf = _valid_rec(pk_asym=0.05)
     assert locomotion.locomotion_terms(0.20, 0.98, rec_nf, loco_cfg_nf, score_cfg_nf)["asym"] == pytest.approx(0.05)
+    t_wrong_nf = locomotion.locomotion_terms(-5.0, 0.95, rec_nf, loco_cfg_nf, score_cfg_nf)
+    assert t_wrong_nf["speed"] == pytest.approx(1.0 - (-5.0) / loco_cfg_nf.v_ref)
+    rec_drift = _valid_rec(phase_drift_cycles=0.4, amp_drift_frac=1.8)
+    assert locomotion.locomotion_terms(0.20, 0.98, rec_drift, loco_cfg_nf, score_cfg_nf)["stability"] == pytest.approx(2.2)
 
     with pytest.raises(ValueError, match="unknown"):
         locomotion.locomotion_config_from_dict({"bogus": 1})

@@ -9,9 +9,9 @@ Stage 1 (neural ODE + Layer 1 gates):
 
 Stage 2 (mechanical rod readout via ``src/body.py``):
     Feeds the post-transient 18-muscle D - V window into ``body.body_test`` and minimizes
-        J_c = w_speed * min(max(0, 1 - speed_cmd / v_ref), speed_cap)
+        J_c = w_speed * max(0, 1 - speed_cmd / v_ref)   # optionally capped by speed_cap
             + w_straight * (1 - signed_straightness)
-            + w_stability * min(phase_drift_cycles + amp_drift_frac, score_cfg.stability_cap)
+            + w_stability * (phase_drift_cycles + amp_drift_frac)  # optionally capped by score_cfg.stability_cap
             + w_freq * band_distance(frequency_hz, score_cfg.freq_band)
             + w_asym * max(0, pk_asym - asym_tol),
     where ``speed_cmd`` is directed velocity in the commanded direction (+ = right way, - = wrong way) and
@@ -61,7 +61,7 @@ class LocomotionConfig:
     w_asym: float = 0.0  # smooth D-V peak-asymmetry penalty above asym_tol (0 = off for v1 compatibility)
     asym_tol: float = 0.08  # free peak-asymmetry band [0, asym_tol]; production no-floor configs set 0
     f_max_hz: float = 1.0  # Stage-1 upper frequency gate (Hz); <= 0 disables hard upper cap
-    speed_cap: float = 4.0  # upper bound on speed_term for fast wrong-way motion (must be >= 1.0)
+    speed_cap: float = 4.0  # upper bound on speed_term for fast wrong-way motion; None = no ceiling
     body_ends: str = "held"  # 'held' | 'zero'
     body_K: float = 10.0  # drag anisotropy ratio C_n / C_t (10 = agar)
     body_amp: float = body.AMP  # peak prescribed curvature (L^-1)
@@ -75,6 +75,8 @@ class LocomotionConfig:
     def __post_init__(self):
         for name in ("v_ref", "w_speed", "w_straight", "w_stability", "w_freq", "w_asym", "asym_tol", "f_max_hz", "speed_cap", "body_K", "body_amp", "command_min_weight", "penalty"):
             val = getattr(self, name)
+            if val is None and name == "speed_cap":
+                continue
             if isinstance(val, (int, float, np.number)) and not isinstance(val, bool):
                 object.__setattr__(self, name, float(val))
 
@@ -90,8 +92,8 @@ class LocomotionConfig:
         for name in ("v_ref", "body_K", "body_amp", "penalty"):
             if not (fin(getattr(self, name)) and getattr(self, name) > 0.0):
                 out.append(f"{name} must be finite and > 0")
-        if not (fin(self.speed_cap) and self.speed_cap >= 1.0):
-            out.append("speed_cap must be finite and >= 1.0")
+        if self.speed_cap is not None and not (fin(self.speed_cap) and self.speed_cap >= 1.0):
+            out.append("speed_cap must be finite and >= 1.0, or null for no ceiling")
         scfg = metrics.ScoreConfig() if score_cfg is None else score_cfg
         if fin(self.f_max_hz) and self.f_max_hz > 0.0 and self.f_max_hz < scfg.freq_band[1]:
             out.append(f"f_max_hz={self.f_max_hz} must be >= freq_band upper edge {scfg.freq_band[1]}")
@@ -109,19 +111,21 @@ class LocomotionConfig:
             out.append("enforce_drift_flag must be bool")
         if not out:
             upper = self.max_valid_objective(score_cfg)
-            if self.penalty <= upper:
+            if np.isfinite(upper) and self.penalty <= upper:
                 out.append(f"penalty={self.penalty} must exceed maximum valid J_c {upper:.3f}")
         return out
 
     def max_valid_objective(self, score_cfg=None):
-        """Strict upper bound of J_c for a valid (non-failed) run."""
+        """Strict upper bound of J_c for a valid (non-failed) run. Infinite if a scored cap is null."""
         scfg = metrics.ScoreConfig() if score_cfg is None else score_cfg
         f_hi = min(metrics.F_MAX_HZ, self.f_max_hz) if self.f_max_hz > 0.0 else metrics.F_MAX_HZ
         f_max_dist = max(scfg.freq_band[0] - scfg.f_min_hz, f_hi - scfg.freq_band[1], 0.0)
+        speed_bound = np.inf if self.speed_cap is None else float(self.speed_cap)
+        stab_bound = np.inf if scfg.stability_cap is None else float(scfg.stability_cap)
         return float(
-            self.w_speed * self.speed_cap
+            self.w_speed * speed_bound
             + self.w_straight * 2.0
-            + self.w_stability * float(scfg.stability_cap)
+            + self.w_stability * stab_bound
             + self.w_freq * f_max_dist
             + self.w_asym * max(0.0, 1.0 - self.asym_tol)
         )
@@ -225,12 +229,20 @@ def locomotion_terms(speed_cmd, straightness, rec, loco_cfg=None, score_cfg=None
     scfg = metrics.ScoreConfig() if score_cfg is None else score_cfg
     v = score.as_float(speed_cmd)
     s_dir = signed_straightness(v, straightness)
-    speed_t = float(min(max(0.0, 1.0 - v / loco_cfg.v_ref), loco_cfg.speed_cap)) if np.isfinite(v) else np.nan
+    if np.isfinite(v):
+        speed_raw = max(0.0, 1.0 - v / loco_cfg.v_ref)
+        speed_t = float(speed_raw if loco_cfg.speed_cap is None else min(speed_raw, loco_cfg.speed_cap))
+    else:
+        speed_t = np.nan
     straight_t = float(1.0 - s_dir) if np.isfinite(s_dir) else np.nan
     if loco_cfg.w_stability > 0.0:
         pd = score.as_float(rec.get("phase_drift_cycles"))
         ad = score.as_float(rec.get("amp_drift_frac"))
-        stab_t = float(min(pd + ad, float(scfg.stability_cap))) if (np.isfinite(pd) and np.isfinite(ad)) else np.nan
+        if np.isfinite(pd) and np.isfinite(ad):
+            stab_raw = pd + ad
+            stab_t = float(stab_raw if scfg.stability_cap is None else min(stab_raw, float(scfg.stability_cap)))
+        else:
+            stab_t = np.nan
     else:
         stab_t = 0.0
     if loco_cfg.w_freq > 0.0:

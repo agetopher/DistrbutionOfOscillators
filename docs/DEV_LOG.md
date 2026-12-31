@@ -261,3 +261,6 @@ Brief: `docs/briefs/2026-12-19_locomotion_de.md`. Built directly on feature bran
 
 ## 2026-12-30 — No-floor UI / DC / peak-asymmetry configs
 Removed the zero-score hinges Chris objected to on 29 December by adding `configs/score_ground_up_smooth_nofloor.json` and `configs/score_locomotion_v2_nofloor.json` (`ui_tol`, `dc_tol`, `asym_tol` set to 0). Scoring code still supports the old hinges so historical configs re-score unchanged. Caps, `ui_pa_floor`, `mid_amp_floor`, bands, and `drift_limit` unchanged. Fast suite: `100 passed, 3 skipped`. HPC job not submitted (Wulver SSH auth failed). Commands: `docs/wulver_nofloor_commands.md`.
+
+## 2026-12-30 — Remove scoring ceilings from no-floor configs
+Chris asked to remove the UI, DC, stability, and locomotion speed caps. Those fields now accept `null` (no ceiling). The no-floor production configs set all four to null. Historical configs keep the old numeric caps. `max_outside` still requires a finite `ui_cap`. Fast suite: `100 passed, 3 skipped`. Branch: `cursor/remove-loss-caps-d8f4`.

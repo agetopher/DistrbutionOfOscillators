@@ -17,7 +17,7 @@ objective(params, config=None, ics=None)
     (``config.ensemble_k``, aggregate ``ensemble_aggregate``) of
         J_c = w1 d(P/A, B_c) + w2 mean|phi_DV - 0.5| + w3 d(f, freq_band) + w4 (1 - R^2) + w5 UI
               + w_stab stability + w_ws wrong_step + w_dc dc + w_asym asym + w_mid mid_amp,
-    where ``stability = min(phase_drift_cycles + amp_drift_frac, stability_cap)`` (0 when ``stability_weight == 0``),
+    where ``stability = phase_drift_cycles + amp_drift_frac``, optionally capped by ``stability_cap`` (0 when ``stability_weight == 0``),
     the new ground-up terms (``wrong_step``, ``dc``, ``asym``, ``mid_amp``) each return 0 when their weight is 0, and
     d(x, [lo, hi]) = distance to the band (0 inside).  A command is *failed* if its status is not 'ok', it is not
     'rhythm', too_few_cycles / alternation / harmonic / unwrap flag is set, ``drift_flag`` is set (or ``phase_drift_cycles``
@@ -226,16 +226,23 @@ def as_flag(v):
         return False
 
 
+def _apply_cap(value, cap):
+    """Return ``value`` unchanged when ``cap`` is None; otherwise min(value, cap)."""
+    value = float(value)
+    return value if cap is None else float(min(value, cap))
+
+
 def ui_term(rec, command, config):
-    """The UI term of J (NaN = undefined, a failure).  Always <= ``ui_cap``.  Works from ``ui_raw`` and P/A (or
-    ``phase_step_1..5`` for ``'smooth'``), so a stored row can be re-scored under any ``ui_gate``:
+    """The UI term of J (NaN = undefined, a failure).  Capped at ``ui_cap`` when that ceiling is set.
+    Works from ``ui_raw`` and P/A (or ``phase_step_1..5`` for ``'smooth'``), so a stored row can be re-scored
+    under any ``ui_gate``:
       'in_band'      P/A inside the command's band: min(max(0, UI - ui_tol), cap); outside: 0 (no term)
       'abs_pa_floor' |P/A| >= ui_pa_floor: min(max(0, UI - ui_tol), cap); otherwise 0
       'always'       min(max(0, UI - ui_tol), cap) everywhere
       'max_outside'  inside the band min(max(0, UI - ui_tol), cap), outside the band exactly cap
       'smooth'       cliff-free std(steps) / max(|sum(steps)|, ui_pa_floor), then hinge/cap (equals UI for |P/A| >= ui_pa_floor)
       'off'          0 (UI is recorded, not scored)
-    Production no-floor configs set ``ui_tol = 0``, so the term scores from zero and the cap still applies.
+    Production no-floor configs set ``ui_tol = 0`` and ``ui_cap = null``, so the term scores from zero with no ceiling.
     """
     gate = config.ui_gate
     if gate == "off":
@@ -248,7 +255,7 @@ def ui_term(rec, command, config):
         if not np.all(np.isfinite(steps)):
             return np.nan
         ui_eff = float(np.std(steps)) / max(abs(float(steps.sum())), float(config.ui_pa_floor))
-        return float(min(max(0.0, ui_eff - config.ui_tol), config.ui_cap))
+        return _apply_cap(max(0.0, ui_eff - config.ui_tol), config.ui_cap)
     ui = as_float(rec.get("ui_raw"))
     pa = as_float(rec.get("pa_cycles"))
     inside = bool(np.isfinite(pa) and band_distance(pa, config.pa_bands[command]) == 0.0)
@@ -259,17 +266,17 @@ def ui_term(rec, command, config):
         return 0.0
     elif gate == "abs_pa_floor" and not (np.isfinite(pa) and abs(pa) >= config.ui_pa_floor):
         return 0.0
-    return float(min(max(0.0, ui - config.ui_tol), config.ui_cap)) if np.isfinite(ui) else np.nan
+    return _apply_cap(max(0.0, ui - config.ui_tol), config.ui_cap) if np.isfinite(ui) else np.nan
 
 
 def stability_term(rec, config):
-    """Unweighted stability term: min(phase_drift_cycles + amp_drift_frac, stability_cap), or 0 when stability_weight == 0."""
+    """Unweighted stability term: phase_drift_cycles + amp_drift_frac, optionally capped, or 0 when stability_weight == 0."""
     if config.stability_weight == 0.0:
         return 0.0
     if "phase_drift_cycles" not in rec or "amp_drift_frac" not in rec:
         raise ValueError("row has no stability columns (phase_drift_cycles, amp_drift_frac); it cannot be scored with stability_weight > 0")
     pd, ad = as_float(rec.get("phase_drift_cycles")), as_float(rec.get("amp_drift_frac"))
-    return float(min(pd + ad, config.stability_cap)) if (np.isfinite(pd) and np.isfinite(ad)) else np.nan
+    return _apply_cap(pd + ad, config.stability_cap) if (np.isfinite(pd) and np.isfinite(ad)) else np.nan
 
 
 def wrong_step_term(rec, command, config):
@@ -289,14 +296,14 @@ def wrong_step_term(rec, command, config):
 
 
 def dc_term(rec, config):
-    """Unweighted DC-offset term: min(max(0, dc_h1 - dc_tol), dc_cap), or 0 when dc_weight == 0.
-    Production no-floor configs set ``dc_tol = 0``, so any nonzero offset is scored, still capped at ``dc_cap``."""
+    """Unweighted DC-offset term: max(0, dc_h1 - dc_tol), optionally capped, or 0 when dc_weight == 0.
+    Production no-floor configs set ``dc_tol = 0`` and ``dc_cap = null``, so any nonzero offset is scored with no ceiling."""
     if config.dc_weight == 0.0:
         return 0.0
     if "dc_h1" not in rec:
         raise ValueError("row has no dc_h1 column; it cannot be scored with dc_weight > 0")
     dc = as_float(rec.get("dc_h1"))
-    return float(min(max(0.0, dc - config.dc_tol), config.dc_cap)) if np.isfinite(dc) else np.nan
+    return _apply_cap(max(0.0, dc - config.dc_tol), config.dc_cap) if np.isfinite(dc) else np.nan
 
 
 def asym_term(rec, config):

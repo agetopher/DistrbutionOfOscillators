@@ -491,17 +491,26 @@ def test_nofloor_smooth_config_scores_ui_dc_and_asym_from_zero():
     assert cfg.metric_hash() == cfg_old.metric_hash()
     assert cfg.objective_hash() != cfg_old.objective_hash()
     assert (cfg.ui_tol, cfg.dc_tol, cfg.asym_tol) == (0.0, 0.0, 0.0)
-    assert (cfg.ui_cap, cfg.dc_cap, cfg.ui_pa_floor, cfg.mid_amp_floor) == (0.4, 2.0, 0.45, 0.25)
-    assert cfg.penalty > cfg.max_valid_objective()
+    assert (cfg.ui_cap, cfg.dc_cap, cfg.stability_cap) == (None, None, None)
+    assert (cfg.ui_pa_floor, cfg.mid_amp_floor) == (0.45, 0.25)
+    assert not np.isfinite(cfg.max_valid_objective())
 
-    # Dead zones removed: values that used to be free now score from zero. Caps stay.
+    # Dead zones and ceilings removed: small values score from zero, large values keep growing.
     steps = [0.07, 0.11, 0.15, 0.19, 0.23]
     rec_ui = {f"phase_step_{i + 1}": s for i, s in enumerate(steps)}
     rec_ui.update(pa_cycles=sum(steps), ui_raw=metrics.undulatory_index(steps))
     assert rec_ui["ui_raw"] < 0.08
     assert score.ui_term(rec_ui, "AVB", cfg) == pytest.approx(rec_ui["ui_raw"])
     assert score.ui_term(rec_ui, "AVB", cfg_old) == 0.0
+    rec_ui_hi = {f"phase_step_{i + 1}": s for i, s in enumerate([-0.30, 0.30, 0.0, 0.0, 0.0])}
+    ui_hi = float(np.std([-0.30, 0.30, 0.0, 0.0, 0.0])) / 0.45
+    assert ui_hi > 0.4
+    assert score.ui_term(rec_ui_hi, "AVB", cfg) == pytest.approx(ui_hi)
     assert score.dc_term({"dc_h1": 0.04}, cfg) == pytest.approx(0.04)
-    assert score.dc_term({"dc_h1": 5.0}, cfg) == pytest.approx(2.0)
+    assert score.dc_term({"dc_h1": 5.0}, cfg) == pytest.approx(5.0)
+    assert score.dc_term({"dc_h1": 5.0}, cfg_old) == pytest.approx(2.0)
+    assert score.stability_term({"phase_drift_cycles": 0.4, "amp_drift_frac": 1.8}, cfg) == pytest.approx(2.2)
     assert score.asym_term({"pk_asym": 0.07}, cfg) == pytest.approx(0.07)
     assert score.mid_amp_term({"mid_amp_ratio": 0.30}, cfg) == 0.0
+    with pytest.raises(ValueError, match="max_outside"):
+        ScoreConfig(ui_gate="max_outside", ui_cap=None)

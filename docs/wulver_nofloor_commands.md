@@ -1,6 +1,6 @@
 # Wulver commands: no-floor loss round (`2026-12-30`)
 
-Chris asked for a new HPC round with the zero-score floors removed on the terms discussed on 29 December: UI hinge, DC hinge, and peak-asymmetry hinge. Caps, P/A bands, frequency bands, the mid-body floor, and the drift gate are unchanged.
+Chris asked for a new HPC round with the zero-score floors removed on the terms discussed on 29 December: UI hinge, DC hinge, and peak-asymmetry hinge. On 30 December he also asked to remove the scoring ceilings. The no-floor configs now set `ui_cap`, `dc_cap`, `stability_cap`, and locomotion `speed_cap` to null. P/A bands, frequency bands, the mid-body floor, and the drift gate are unchanged.
 
 Historical configs stay in the repo so old rows can still be re-scored:
 - fictive: `configs/score_ground_up_smooth.json`
