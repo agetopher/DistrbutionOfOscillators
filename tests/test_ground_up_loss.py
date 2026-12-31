@@ -479,3 +479,29 @@ def test_ui_gate_smooth_is_cliff_free_and_matches_exact_ui_above_floor():
     assert cfg_prod.metric_hash() == cfg_prev.metric_hash()
     assert cfg_prod.objective_hash() != cfg_prev.objective_hash()
     assert cfg_prod.ui_gate == "smooth" and cfg_prod.ui_pa_floor == 0.45
+    assert (cfg_prod.ui_tol, cfg_prod.dc_tol, cfg_prod.asym_tol) == (0.08, 0.05, 0.08)
+
+
+def test_nofloor_smooth_config_scores_ui_dc_and_asym_from_zero():
+    raw = json.loads((Path(__file__).resolve().parents[1] / "configs/score_ground_up_smooth_nofloor.json").read_text())
+    cfg = metrics.config_from_dict(raw)
+    cfg_old = metrics.config_from_dict(json.loads((Path(__file__).resolve().parents[1] / "configs/score_ground_up_smooth.json").read_text()))
+    assert cfg.validate() == []
+    assert cfg.to_dict() == raw
+    assert cfg.metric_hash() == cfg_old.metric_hash()
+    assert cfg.objective_hash() != cfg_old.objective_hash()
+    assert (cfg.ui_tol, cfg.dc_tol, cfg.asym_tol) == (0.0, 0.0, 0.0)
+    assert (cfg.ui_cap, cfg.dc_cap, cfg.ui_pa_floor, cfg.mid_amp_floor) == (0.4, 2.0, 0.45, 0.25)
+    assert cfg.penalty > cfg.max_valid_objective()
+
+    # Dead zones removed: values that used to be free now score from zero. Caps stay.
+    steps = [0.07, 0.11, 0.15, 0.19, 0.23]
+    rec_ui = {f"phase_step_{i + 1}": s for i, s in enumerate(steps)}
+    rec_ui.update(pa_cycles=sum(steps), ui_raw=metrics.undulatory_index(steps))
+    assert rec_ui["ui_raw"] < 0.08
+    assert score.ui_term(rec_ui, "AVB", cfg) == pytest.approx(rec_ui["ui_raw"])
+    assert score.ui_term(rec_ui, "AVB", cfg_old) == 0.0
+    assert score.dc_term({"dc_h1": 0.04}, cfg) == pytest.approx(0.04)
+    assert score.dc_term({"dc_h1": 5.0}, cfg) == pytest.approx(2.0)
+    assert score.asym_term({"pk_asym": 0.07}, cfg) == pytest.approx(0.07)
+    assert score.mid_amp_term({"mid_amp_ratio": 0.30}, cfg) == 0.0

@@ -64,6 +64,16 @@ def test_config_validation_and_json():
     assert loco_cfg_v2.asym_tol == 0.08
     assert loco_cfg_v2.penalty > loco_cfg_v2.max_valid_objective(score_cfg_v2)
 
+    score_cfg_nf, loco_cfg_nf = locomotion.load_configs(ROOT / "configs" / "score_locomotion_v2_nofloor.json")
+    assert score_cfg_nf.problems() == []
+    assert loco_cfg_nf.problems(score_cfg_nf) == []
+    assert loco_cfg_nf.w_speed == 3.0 and loco_cfg_nf.w_asym == 2.0
+    assert loco_cfg_nf.asym_tol == 0.0
+    assert (score_cfg_nf.ui_tol, score_cfg_nf.dc_tol, score_cfg_nf.asym_tol) == (0.0, 0.0, 0.0)
+    assert loco_cfg_nf.penalty > loco_cfg_nf.max_valid_objective(score_cfg_nf)
+    rec_nf = _valid_rec(pk_asym=0.05)
+    assert locomotion.locomotion_terms(0.20, 0.98, rec_nf, loco_cfg_nf, score_cfg_nf)["asym"] == pytest.approx(0.05)
+
     with pytest.raises(ValueError, match="unknown"):
         locomotion.locomotion_config_from_dict({"bogus": 1})
     with pytest.raises(ValueError, match="v_ref"):
@@ -100,6 +110,8 @@ def test_signed_straightness_and_terms():
     cfg_asym = locomotion.LocomotionConfig(w_speed=3.0, w_straight=1.0, w_asym=2.0, asym_tol=0.08)
     assert locomotion.locomotion_terms(0.20, 0.98, _valid_rec(pk_asym=0.08), cfg_asym, scfg)["asym"] == pytest.approx(0.0)
     assert locomotion.locomotion_terms(0.20, 0.98, _valid_rec(pk_asym=0.75), cfg_asym, scfg)["asym"] == pytest.approx(0.67)
+    cfg_asym0 = locomotion.LocomotionConfig(w_speed=3.0, w_straight=1.0, w_asym=2.0, asym_tol=0.0)
+    assert locomotion.locomotion_terms(0.20, 0.98, _valid_rec(pk_asym=0.05), cfg_asym0, scfg)["asym"] == pytest.approx(0.05)
     assert np.isnan(locomotion.locomotion_terms(0.20, 0.98, _valid_rec(pk_asym=np.nan), cfg_asym, scfg)["asym"])
 
     # Straight WRONG-WAY travel must be penalized (> 1.0), NOT rewarded!

@@ -235,6 +235,7 @@ def ui_term(rec, command, config):
       'max_outside'  inside the band min(max(0, UI - ui_tol), cap), outside the band exactly cap
       'smooth'       cliff-free std(steps) / max(|sum(steps)|, ui_pa_floor), then hinge/cap (equals UI for |P/A| >= ui_pa_floor)
       'off'          0 (UI is recorded, not scored)
+    Production no-floor configs set ``ui_tol = 0``, so the term scores from zero and the cap still applies.
     """
     gate = config.ui_gate
     if gate == "off":
@@ -288,7 +289,8 @@ def wrong_step_term(rec, command, config):
 
 
 def dc_term(rec, config):
-    """Unweighted DC-offset term: min(max(0, dc_h1 - dc_tol), dc_cap), or 0 when dc_weight == 0."""
+    """Unweighted DC-offset term: min(max(0, dc_h1 - dc_tol), dc_cap), or 0 when dc_weight == 0.
+    Production no-floor configs set ``dc_tol = 0``, so any nonzero offset is scored, still capped at ``dc_cap``."""
     if config.dc_weight == 0.0:
         return 0.0
     if "dc_h1" not in rec:
@@ -298,7 +300,8 @@ def dc_term(rec, config):
 
 
 def asym_term(rec, config):
-    """Unweighted peak-asymmetry term: max(0, pk_asym - asym_tol), or 0 when asym_weight == 0."""
+    """Unweighted peak-asymmetry term: max(0, pk_asym - asym_tol), or 0 when asym_weight == 0.
+    Production no-floor configs set ``asym_tol = 0``, so any nonzero peak asymmetry is scored."""
     if config.asym_weight == 0.0:
         return 0.0
     if "pk_asym" not in rec:

@@ -17,6 +17,7 @@ Stage 2 (mechanical rod readout via ``src/body.py``):
     where ``speed_cmd`` is directed velocity in the commanded direction (+ = right way, - = wrong way) and
     ``signed_straightness`` = disp_cmd / path in [-1, +1] (preventing straight wrong-way travel from being
     rewarded).  ``body_speed_fwd`` (+ = forward / head-first, - = backward / tail-first) is also logged.
+    Production no-floor configs set ``asym_tol = 0``, so any nonzero peak asymmetry is scored.
 """
 
 import hashlib
@@ -58,7 +59,7 @@ class LocomotionConfig:
     w_stability: float = 1.0
     w_freq: float = 2.0  # smooth penalty outside score_cfg.freq_band ([0.25, 0.60] Hz)
     w_asym: float = 0.0  # smooth D-V peak-asymmetry penalty above asym_tol (0 = off for v1 compatibility)
-    asym_tol: float = 0.08  # free peak-asymmetry band [0, asym_tol] (matches ScoreConfig.asym_tol)
+    asym_tol: float = 0.08  # free peak-asymmetry band [0, asym_tol]; production no-floor configs set 0
     f_max_hz: float = 1.0  # Stage-1 upper frequency gate (Hz); <= 0 disables hard upper cap
     speed_cap: float = 4.0  # upper bound on speed_term for fast wrong-way motion (must be >= 1.0)
     body_ends: str = "held"  # 'held' | 'zero'
