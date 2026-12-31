@@ -863,3 +863,17 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The new fictive cluster runs are submitted; we will compare them with the previous fictive search before merging the scoring change.
 - Decisions needed: none until the results come back. Then: did the new loss change the fictive result, and should PR #7 merge?
 - Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `docs/STATE.md`, `docs/HANDOFF.md`, `docs/DEV_LOG.md`. [Flag for Vault: fictive runs submitted by Chris; merge held pending comparison.]
+
+## 2026-12-31 12:44 — Uncapped no-floor fictive run finished; ceiling holds, and the winner is a reversed short wave
+- What was done: Chris copied back `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30/` (`gen_0000`–`gen_0300`, `evals.csv`, `run.json`). Compared it with Phase 3c `×10` `pop 100` on waves, `P/A`, parameters, and the full-span ceiling. Re-scored both stored winners under both losses. Ran a 90 s fictive check of the new winner only. No body simulation. PR #7 was not merged.
+- Result (tested scope: returned 30 s DE rows, `18,326` all-6-passing candidates; one 90 s fictive rerun of the winner; re-score of the two stored winner row sets):
+  - Run finished with the no-floor config: floors `0`, caps null, objective hash `a9cf31cfa511`. `100/100` finite at gen 300. Combined best `J = 1.918`, median finite `J = 1.991`. Raw `J` is not comparable to Phase 3c `J = 1.331`.
+  - Winner (`G_syne 0.093, G_syni 0.126, G_gap 0.0124, I_AVA 6.91, I_AVB 5.77, tau_w 3090, g_w 1.26`) is outside the Phase 3c valley on 6 of 7 parameters. 30 s mean `P/A −0.036 / −0.053`, frequencies `0.225 / 0.265 Hz`. Phase 3c 30 s means were `+0.149 / −0.183`.
+  - Last generation: `0/100` members have AVB mean `P/A > 0` (Phase 3c: `96/100`).
+  - Ceiling, all-6-passing and both spans on all starts at `0.25`: `0 / 18,326`. Same rule reproduced the Phase 3c `×10` count `17,304`.
+  - 90 s fictive check: all 6 starts stay rhythmic; rest 70–90 s `P/A −0.056 / −0.059`.
+  - Re-score: under the new loss the Phase 3c winner’s combined `J` is about `2.00`, worse than `1.918`. Under the old Phase 3c loss the new winner scores about `1.60`, worse than `1.331`. The ranking flipped. The new winner pays a larger `P/A` cost and a smaller UI, DC, and asymmetry cost.
+- Why it matters: removing the floors and caps changed which fictive point the search prefers, and it did not produce a full-span bidirectional wave.
+- Say it to a collaborator: The new fictive search finished and still found no full-span wave in both directions; its best point is a steady short wave whose forward command runs the wrong way.
+- Decisions needed: whether PR #7 merges; whether the P/A and frequency bands should stay.
+- Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `docs/STATE.md`, `docs/HANDOFF.md`. Gitignored outputs: `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30/`, `results/nofloor_fictive_2026-12-31/`. [Flag for Vault: no-floor fictive run compared with Phase 3c; ceiling holds; winner wave reversed.]
