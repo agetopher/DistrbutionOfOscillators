@@ -1,0 +1,13 @@
+# Minimal, platform-independent environment for the DoO core (model, scorer, run_campaign, run_de, tests).
+# Versions match the Mac env simple-worm-scripts, so results agree across machines.  No FEniCS / simple-worm here.
+#   conda env create -f environment-doo.yml && conda activate doo
+name: doo
+channels:
+  - conda-forge
+dependencies:
+  - python=3.9
+  - numpy=1.26.4
+  - scipy=1.13.1
+  - threadpoolctl=3.6.0
+  - pytest
+  - matplotlib-base=3.8.0   # only for tests/test_equivalence.py (the archived model imports it)

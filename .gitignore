@@ -1,0 +1,35 @@
+.claude
+AGENTS.md
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# Generated figures
+media/
+
+# Generated analysis runs
+results/
+
+# XPPAUT/AUTO continuation dumps and integration traces
+xppaut/*.dat
+xppaut/*.ode.auto
+
+# Generated movies
+*.mp4
+
+# LaTeX build artifacts
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+
+# Local rendering and inspection artifacts
+tmp/
+logs/

@@ -1,0 +1,649 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{siunitx}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue]{hyperref}
+
+\newcommand{\PA}{P/A}
+\newcommand{\DV}{D{-}V}
+\newcommand{\Jc}{J_c}
+\newcommand{\sgn}{\operatorname{sgn}}
+\newcommand{\dd}{\mathrm{d}}
+
+\title{Distribution of Oscillators: fictive and locomotion losses}
+\author{Chris Agesen}
+\date{29 December 2026}
+
+\begin{document}
+\maketitle
+
+\noindent This note writes down every term of the two scores now in the code, with the
+equation the code actually uses and the reason the term was added. The fictive loss
+lives in \texttt{src/score.py} and \texttt{src/metrics.py}. The locomotion loss lives in
+\texttt{src/locomotion.py}. Default numbers below are those of the current production
+configs: \texttt{configs/score\_ground\_up\_smooth.json} for the fictive search, and
+\texttt{configs/score\_locomotion\_v2.json} for the latest locomotion search.
+A failed command always contributes the penalty \(1000\). A lower \(J\) is better.
+
+\tableofcontents
+\vspace{1em}
+
+%-------------------------------------------------------------------------------
+\section{What a score is asked to do}
+
+The six-segment model is asked for three things: dorsal--ventral alternation in each
+segment, a directed wave (head-to-tail under AVB, tail-to-head under AVA), and a
+pattern that actually crawls when mapped onto \texttt{simple-worm}. Early searches
+scored only the first two, from muscle voltages. That is the \emph{fictive} loss.
+After 1~December the collaborators asked for temporal stability, body kymograms, and
+a converged homogeneous search. The 7~December synthetic-wave tests then showed that
+several fictive terms were aimed at the wrong target, and that waveform symmetry
+mattered as much as span. Those findings rebuilt the fictive loss. Direct
+\texttt{simple-worm} search later scored the crawl itself. That is the
+\emph{locomotion} loss.
+
+Both scores share the same protocol. Each candidate is simulated for \(30\,\mathrm{s}\)
+from exact rest and from two random starts (\(K=3\)). The last \(20\,\mathrm{s}\) are
+analysed. One command is run at a time. Speeds in later sections use
+\(+\)~=~forward / head-first and \(-\)~=~backward / tail-first, unless a formula is
+written in the commanded direction.
+
+%-------------------------------------------------------------------------------
+\section{Signals and the phasor}
+
+\subsection{Muscle signals}
+
+Each segment \(s=0,\dots,5\) has three dorsal muscles and three ventral muscles.
+The fictive metrics use the summed \DV{} signal
+\begin{equation}
+D_s(t)
+=
+\sum_{i\in\mathrm{DM}(s)} V_i(t)
+-
+\sum_{i\in\mathrm{VM}(s)} V_i(t).
+\label{eq:dv-sum}
+\end{equation}
+Waveform-shape metrics, and the body map, use the 18 individual pairs
+\(D_j-V_j\), \(j=0,\dots,17\), in the same order as \texttt{src/body.py}.
+Unless a metric says otherwise, the six summed traces are linearly detrended
+before the phasor is computed.
+
+\subsection{Fundamental phasor}
+
+The fundamental phasor of a trace \(x(t)\) at frequency \(f\) is the Hann-windowed
+Fourier coefficient
+\begin{equation}
+X
+=
+\frac{2}{\sum_k w_k}
+\sum_k w_k\,(x_k-\bar x_w)\,
+\exp(-i\,2\pi f t_k),
+\label{eq:phasor}
+\end{equation}
+with \(w_k\) the Hann window and \(\bar x_w\) the Hann-weighted mean. The
+normalisation is chosen so that
+\[
+x(t)\;\approx\; |X|\,\cos\bigl(2\pi f t + \arg X\bigr).
+\]
+The fundamental peak-to-peak is \(2|X|\). A trace with \(2|X|<0.5\,\mathrm{mV}\) is
+treated as flat.
+
+Frequency is the value in \([0.05,3]\,\mathrm{Hz}\) that maximises \(|X|\) on the
+segment whose \DV{} swing is largest. That frequency is then used for every
+segment. Comparing two phasors gives a phase in cycles:
+\begin{equation}
+\Delta\phi(X,Y)
+=
+\frac{\arg(X\,\overline{Y})}{2\pi}.
+\label{eq:phase-diff}
+\end{equation}
+
+Phase drift, amplitude drift, and the waveform harmonics use a second estimator:
+Hann-weighted least squares onto \(\{1,\cos,\sin\}\) or onto
+\(\{1,\cos,\sin, \cos 2,\sin 2, \cos 3,\sin 3\}\). That fit was added because a
+short window, or a slow rhythm, can leak DC and negative-frequency energy into
+\eqref{eq:phasor}. The main \(\PA\), \DV{} phase, and frequency numbers still come
+from \eqref{eq:phasor}.
+
+\subsection{Phase span, steps, and undulatory index}
+
+Let \(X_s\) be the \DV{} phasor of segment \(s\). Adjacent steps are wrapped to
+\((-1/2,1/2]\):
+\begin{equation}
+\Delta\phi_k
+=
+\operatorname{wrap}_{(-1/2,1/2]}
+\bigl(\Delta\phi(X_{k-1},X_k)\bigr),
+\qquad k=1,\dots,5.
+\label{eq:steps}
+\end{equation}
+The head-to-tail span is their sum,
+\begin{equation}
+\PA = \sum_{k=1}^{5} \Delta\phi_k.
+\label{eq:pa}
+\end{equation}
+Positive \(\PA\) means the head leads. The undulatory index is the population
+standard deviation of the normalised steps:
+\begin{equation}
+\mathrm{UI}
+=
+\operatorname{std}\!\left(\frac{\Delta\phi_k}{\PA}\right).
+\label{eq:ui}
+\end{equation}
+A uniform wave has \(\mathrm{UI}=0\).
+
+%-------------------------------------------------------------------------------
+\section{Fictive loss: Layer 1 gates}
+
+A command fails, and \(\Jc=1000\), if any of the following is true. The gates
+are checked before any continuous term is trusted.
+
+\begin{enumerate}
+\item The solver status is not \texttt{ok}.
+\item The run has too few cycles: \(f\times 20\,\mathrm{s} < 2\).
+\item The classification is not \texttt{rhythm}. Rhythm requires a finite
+frequency, at least two cycles, and mean \DV{} fundamental swing at least
+\(15\,\mathrm{mV}\) on the summed signal.
+\item Alternation is lost. Segment \(s\) is lost if its folded \DV{} phase
+\(\phi_s^{\DV}\in[0,1/2]\) satisfies \(|\phi_s^{\DV}-1/2|>0.25\), or if either
+side is flat. The flag is set when more than half the segments are lost.
+\item The harmonic flag is set: the \DV{} frequency is within \(0.15\) of twice
+the dorsal or ventral side frequency. That happens when alternation is lost and
+\DV{} shows the second harmonic of the muscle rhythm.
+\item The unwrap flag is set: some adjacent step has \(|\Delta\phi_k|>0.40\).
+A larger step is ambiguous on six discrete segments.
+\item When \texttt{enforce\_drift\_flag} is true, \(\mathrm{phase\_drift}>0.50\)
+cycles. This gate was added after 1~December, when even the best crawler
+wandered after \(30\,\mathrm{s}\).
+\item Any scored term is not finite.
+\end{enumerate}
+
+These gates exist because a continuous score on a silent, latched, unlocked, or
+aliased trace is meaningless. The unwrap and drift gates also stop the optimiser
+from treating a \(30\,\mathrm{s}\) transient as a steady wave.
+
+%-------------------------------------------------------------------------------
+\section{Fictive loss: Layer 2 terms}
+
+If the command passes Layer~1, the per-command score is
+\begin{equation}
+\begin{aligned}
+\Jc
+&=
+w_{\PA}\, t_{\PA}
++ w_{\DV}\, t_{\DV}
++ w_f\, t_f
++ w_{\ell}\, t_{\ell}
++ w_{\mathrm{UI}}\, t_{\mathrm{UI}} \\
+&\quad
++ w_{\mathrm{stab}}\, t_{\mathrm{stab}}
++ w_{\mathrm{ws}}\, t_{\mathrm{ws}}
++ w_{\mathrm{DC}}\, t_{\mathrm{DC}}
++ w_{\mathrm{asym}}\, t_{\mathrm{asym}}
++ w_{\mathrm{mid}}\, t_{\mathrm{mid}}.
+\end{aligned}
+\label{eq:Jc}
+\end{equation}
+The ground-up smooth config uses
+\[
+(w_{\PA},w_{\DV},w_f,w_{\ell},w_{\mathrm{UI}})
+=
+(1.5,\,1.0,\,0.5,\,0.5,\,3.0)
+\]
+and
+\[
+(w_{\mathrm{stab}},w_{\mathrm{ws}},w_{\mathrm{DC}},w_{\mathrm{asym}},w_{\mathrm{mid}})
+=
+(1.0,\,3.0,\,2.0,\,2.0,\,2.0).
+\]
+The original \texttt{ScoreConfig} used \((1,1,0.5,0.5,5)\) and left every later
+weight at \(0\).
+
+Distance to a band is
+\begin{equation}
+d(x,[lo,hi])
+=
+\max(lo-x,\, 0,\, x-hi).
+\label{eq:band}
+\end{equation}
+
+\subsection{\texorpdfstring{Phase span, \(t_{\PA}\)}{Phase span}}
+
+\begin{equation}
+t_{\PA}
+=
+d\bigl(\PA,\, B_c\bigr),
+\label{eq:t-pa}
+\end{equation}
+with current bands
+\[
+B_{\mathrm{AVB}}=[+0.60,+0.95],
+\qquad
+B_{\mathrm{AVA}}=[-0.90,-0.45].
+\]
+
+\paragraph{Why it is in the loss.}
+A standing wave has \(\PA\approx 0\) and produces almost no directed crawl. The
+original bands were the full-worm tracking ranges of Anwar et al.\ (2023):
+AVB \(1.24\)--\(1.63\), AVA \(-1.43\)--\(-0.71\). Those numbers measure a whole
+worm. Our 18 muscles occupy only \(u\in[0.15,0.85]\), and the segment-0 to
+segment-5 centres span \(0.583\,L\). Asking six mid-body segments to carry
+\(1.45\) cycles is about \(2.5\) waves per body length.
+
+\paragraph{Why the band was changed.}
+The 7~December synthetic-wave tests held a pure sine at several spans and drove
+\texttt{simple-worm} at \(K=10\). Directed speed peaked at \(|\PA|\approx 0.60\)--\(0.90\)
+(\(+0.218\,L/\mathrm{s}\) at \(0.75\)). At the old band centre \(1.45\), the same
+sine crawled at \(+0.056\,L/\mathrm{s}\), about four times slower, even before
+harmonics entered. The new bands are that scaled target. The weight was raised
+from \(1.0\) to \(1.5\) in the ground-up loss so span still matters after the
+new waveform terms were added.
+
+\subsection{\texorpdfstring{Dorsal--ventral phase, \(t_{\DV}\)}{Dorsal-ventral phase}}
+
+For each segment, the folded phase between summed dorsal and summed ventral
+muscles is
+\begin{equation}
+\phi_s^{\DV}
+=
+\bigl|\Delta\phi(X_s^{\mathrm{dorsal}}, X_s^{\mathrm{ventral}})\bigr|
+\in [0,1/2].
+\label{eq:dv-phase}
+\end{equation}
+Then
+\begin{equation}
+t_{\DV}
+=
+\frac{1}{6}\sum_{s=0}^{5}
+\bigl|\phi_s^{\DV}-1/2\bigr|.
+\label{eq:t-dv}
+\end{equation}
+
+\paragraph{Why it is in the loss.}
+A crawl needs one side to contract while the other relaxes. \(\phi^{\DV}=1/2\)
+is exact antiphase. \(\phi^{\DV}=0\) means the two sides move together, so the
+segment barely bends. The continuous term rewards near-antiphase even after the
+hard alternation gate has been passed. The weight stayed \(1.0\).
+
+\subsection{\texorpdfstring{Frequency, \(t_f\)}{Frequency}}
+
+\begin{equation}
+t_f
+=
+d\bigl(f,\,[0.25,0.60]\bigr).
+\label{eq:t-f}
+\end{equation}
+
+\paragraph{Why it is in the loss.}
+The worm's crawling rhythm sits in that band. Frequency is also a speed dial in
+\texttt{simple-worm}: at \(\PA=0.75\), directed speed rose almost linearly from
+\(+0.069\,L/\mathrm{s}\) at \(0.15\,\mathrm{Hz}\) to \(+0.389\,L/\mathrm{s}\) at
+\(1.00\,\mathrm{Hz}\). The fictive term keeps the rhythm biological. The later
+locomotion search added a hard \(1.0\,\mathrm{Hz}\) gate after a local pilot
+found a \(1.72\,\mathrm{Hz}\) thrashing cheat. The fictive weight stayed \(0.5\).
+
+\subsection{\texorpdfstring{Linearity, \(t_{\ell}\)}{Linearity}}
+
+Let \(\tau_s\) be the cumulative lag of segment \(s\) behind segment \(0\), in
+milliseconds. Fit a straight line \(\tau_s \approx a + b s\). Then
+\begin{equation}
+t_{\ell} = 1-R^2.
+\label{eq:t-lin}
+\end{equation}
+
+\paragraph{Why it is in the loss.}
+A travelling wave should accumulate lag at a roughly constant rate down the
+body. \(R^2=1\) is a perfectly linear phase profile. The term is weak
+(\(w_{\ell}=0.5\)) because a wave with one wrong-sign step can still report a
+high \(R^2\). That is why UI and the later wrong-step term exist.
+
+\subsection{\texorpdfstring{Undulatory index, \(t_{\mathrm{UI}}\)}{Undulatory index}}
+
+The stored metric is \eqref{eq:ui}. The scored term depends on the gate.
+The current smooth gate is
+\begin{equation}
+\mathrm{UI}_{\mathrm{eff}}
+=
+\frac{\operatorname{std}(\Delta\phi_k)}
+{\max\bigl(|\PA|,\, 0.45\bigr)},
+\qquad
+t_{\mathrm{UI}}
+=
+\min\bigl(\max(0,\, \mathrm{UI}_{\mathrm{eff}}-0.08),\, 0.4\bigr).
+\label{eq:t-ui-smooth}
+\end{equation}
+When \(|\PA|\ge 0.45\), \(\mathrm{UI}_{\mathrm{eff}}\) equals the stored UI.
+When the span is shorter, the denominator is floored at \(0.45\), so a short
+wave is not punished twice: once for span, and again for an inflated UI.
+
+\paragraph{Why it is in the loss.}
+The 7~December tests held \(\PA=+0.75\) and only redistributed the five steps.
+A mild taper, \(\mathrm{UI}=0.075\), kept \(88\%\) of peak speed. Dumping the
+lag onto the last gap, as Phase~2 \(\times 4\) did, cut speed about fourfold.
+A mid-body step of \(0.55\) cycles reversed the worm.
+
+\paragraph{Why the gate changed.}
+The original gate scored UI only when \(\PA\) was inside the full-worm band.
+Phase~2 \(\times 4\) therefore paid nothing for a \(+0.395\) last step. The
+first ground-up config turned UI on whenever \(|\PA|\ge 0.20\). That created a
+cliff: both Phase~3 runs pinned \(|\PA|\) at \(0.199\), just below the floor.
+The smooth gate \eqref{eq:t-ui-smooth} removes that cliff. The hinge at
+\(0.08\) matches the mild-taper result: a gentle unevenness is allowed. The
+weight is \(3.0\) in the ground-up loss, down from the original \(5.0\),
+because UI is now always on.
+
+\subsection{\texorpdfstring{Stability, \(t_{\mathrm{stab}}\)}{Stability}}
+
+Phase drift is measured in sliding windows of length
+\[
+\min\bigl(\max(4\,\mathrm{s},\, 2/f),\, 10\,\mathrm{s}\bigr),
+\]
+stepped by \(0.5\,\mathrm{s}\). In each window the relative phase of segment
+\(s\) versus segment \(0\) is computed from the least-squares phasor, unwrapped
+in time, and the peak-to-peak excursion is recorded. Then
+\begin{equation}
+\mathrm{phase\_drift}
+=
+\max_s \operatorname{ptp}_t \bigl(\phi_s(t)-\phi_0(t)\bigr).
+\label{eq:phase-drift}
+\end{equation}
+Amplitude drift compares the two halves of the analysis window:
+\begin{equation}
+\mathrm{amp\_drift}
+=
+\max_s
+\frac{|A_s^{(2)}-A_s^{(1)}|}{\tfrac12(A_s^{(1)}+A_s^{(2)})}.
+\label{eq:amp-drift}
+\end{equation}
+The scored term is
+\begin{equation}
+t_{\mathrm{stab}}
+=
+\min(\mathrm{phase\_drift}+\mathrm{amp\_drift},\, 4).
+\label{eq:t-stab}
+\end{equation}
+
+\paragraph{Why it was added.}
+On 1~December the collaborators asked for a temporal-stability term. A
+\(30\,\mathrm{s}\) score can look clean while the wave is still settling, or
+while a slow \(\tau_w\) hides a collapse just after the scoring window. The
+continuous term rewards a locked, stationary wave. The hard
+\(\mathrm{phase\_drift}>0.50\) gate rejects a wave that is still slipping.
+Phase~2 used this term and produced \(90\,\mathrm{s}\) steady rhythms. Later,
+Phase~3b \(\times 10\) still collapsed at \(t\approx 35\,\mathrm{s}\) when
+\(\tau_w=2.33\,\mathrm{s}\), which is why finalists are always rechecked at
+\(90\,\mathrm{s}\).
+
+\subsection{\texorpdfstring{Wrong-sign steps, \(t_{\mathrm{ws}}\)}{Wrong-sign steps}}
+
+\begin{equation}
+t_{\mathrm{ws}}
+=
+\sum_{k=1}^{5}
+\max\bigl(0,\, -\sigma_c\,\Delta\phi_k\bigr),
+\qquad
+\sigma_{\mathrm{AVB}}=+1,\;
+\sigma_{\mathrm{AVA}}=-1.
+\label{eq:t-ws}
+\end{equation}
+
+\paragraph{Why it was added.}
+In the synthetic tests, one step of \(-0.10\) cycles, with total span still
+\(+0.75\) and \(R^2=0.919\), cut directed speed about eightfold. A linear fit
+and even UI can hide a single reversed gap. The term charges every cycle of
+lag that runs against the command. The weight is \(3.0\).
+
+\subsection{\texorpdfstring{DC offset, \(t_{\mathrm{DC}}\)}{DC offset}}
+
+On the 18 raw muscle pairs, a joint harmonic fit gives a DC coefficient
+\(\mathrm{dc}_j\) and a fundamental amplitude \(h_{1,j}\). Then
+\begin{equation}
+\mathrm{dc}_{h1}
+=
+\frac{\operatorname{mean}_j |\mathrm{dc}_j|}
+{\operatorname{mean}_j h_{1,j}},
+\qquad
+t_{\mathrm{DC}}
+=
+\min\bigl(\max(0,\, \mathrm{dc}_{h1}-0.05),\, 2\bigr).
+\label{eq:t-dc}
+\end{equation}
+The traces are \emph{not} detrended: detrending would erase the offset the
+body feels.
+
+\paragraph{Why it was added.}
+A constant \DV{} bias is a locked steering offset. In the synthetic tests,
+\(\mathrm{dc}/H_1=0.05\) halved directed speed and bent the path;
+\(\mathrm{dc}/H_1=0.10\) drove the rod into a closed circle. Phase~2
+\(\times 10\) AVA had \(\mathrm{dc}/H_1=2.31\). The hinge at \(0.05\) matches
+the first clear circling threshold. The weight is \(2.0\).
+
+\subsection{\texorpdfstring{Peak asymmetry, \(t_{\mathrm{asym}}\)}{Peak asymmetry}}
+
+After subtracting each pair's fitted DC, let \(p_j=\max(u_j,0)\) and
+\(n_j=\max(-u_j,0)\). Then
+\begin{equation}
+\mathrm{pk\_asym}
+=
+\frac{\sum_j |p_j-n_j|}{\sum_j (p_j+n_j)},
+\qquad
+t_{\mathrm{asym}}
+=
+\max(0,\, \mathrm{pk\_asym}-0.08).
+\label{eq:t-asym}
+\end{equation}
+
+\paragraph{Why it was added.}
+Zero-mean peak asymmetry also circles the rod. The wave
+\(\cos\theta + 0.10\cos 2\theta\) has DC \(=0\), but one bend is deep and
+narrow while the other is shallow and wide. In the synthetic tests that case
+had straightness \(0.008\). A symmetric plateau (\(\tanh\), strong \(H_3\)) and
+a sawtooth (\(\sin 2\theta\), equal dorsal and ventral peaks) still crawled
+straight. The loss therefore penalises unequal peak heights, not every
+harmonic. \(H_2/H_1\) and \(H_3/H_1\) are stored as diagnostics and are not
+scored. The hinge at \(0.08\) matches the first strong circling cases. The
+weight is \(2.0\).
+
+\subsection{\texorpdfstring{Mid-body amplitude, \(t_{\mathrm{mid}}\)}{Mid-body amplitude}}
+
+Let \(A_s\) be the fundamental peak-to-peak of segment \(s\). Then
+\begin{equation}
+\mathrm{mid\_amp\_ratio}
+=
+\frac{\min(A_1,A_2,A_3,A_4)}{\max_s A_s},
+\qquad
+t_{\mathrm{mid}}
+=
+\max(0,\, 0.25 - \mathrm{mid\_amp\_ratio}).
+\label{eq:t-mid}
+\end{equation}
+
+\paragraph{Why it was added.}
+The synthetic amplitude sweep found the rod forgiving of a weak head or tail,
+and unforgiving of a weak mid-body. Silencing segment \(0\) still left
+\(+0.173\,L/\mathrm{s}\). Weakening segments \(1\)--\(4\) collapsed the crawl
+to \(-0.005\,L/\mathrm{s}\). The floor \(0.25\) stops the optimiser from
+buying a cheap span by silencing the middle of the body. Head and tail stay
+unconstrained. The weight is \(2.0\).
+
+%-------------------------------------------------------------------------------
+\section{Fictive loss: Layer 3, starts and commands}
+
+For one command, the \(K=3\) starts are averaged:
+\begin{equation}
+J_c
+=
+\frac{1}{K}\sum_{i=1}^{K} J_c^{(i)}.
+\label{eq:ensemble}
+\end{equation}
+A failed start contributes \(1000/K\). Mean was Chris's choice: it is simple
+and smooth.
+
+The two commands are then combined by the bottleneck rule
+\begin{equation}
+J
+=
+\max(J_{\mathrm{AVB}}, J_{\mathrm{AVA}})
++ 0.5\,\min(J_{\mathrm{AVB}}, J_{\mathrm{AVA}}).
+\label{eq:bottleneck}
+\end{equation}
+Earlier runs used the sum \(J_{\mathrm{AVB}}+J_{\mathrm{AVA}}\). The sum let
+Phase~2 \(\times 10\) polish AVB and leave AVA at \(\PA=-0.15\). The
+bottleneck puts most of the pressure on whichever command is currently worse,
+while still improving both.
+
+%-------------------------------------------------------------------------------
+\section{How the fictive configs changed}
+
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.34\textwidth} >{\raggedright\arraybackslash}p{0.58\textwidth}}
+\toprule
+Config & What it scores \\
+\midrule
+Original \texttt{ScoreConfig} &
+Five terms, weights \((1,1,0.5,0.5,5)\), full-worm \(\PA\) bands, UI only
+inside the band, commands summed. \\[4pt]
+\texttt{score\_even\_weights.json} &
+Same five terms, equal weights. Used to test whether the ranking was an
+artefact of the original weights. \\[4pt]
+\texttt{score\_steady\_state.json} &
+Adds \(t_{\mathrm{stab}}\) and the drift gate. Bands and UI gate unchanged.
+This is the Phase~2 score. \\[4pt]
+\texttt{score\_ground\_up.json} &
+Scaled \(\PA\) bands, waveform terms, wrong-step term, mid-body floor,
+bottleneck combine, UI on for \(|\PA|\ge 0.20\). \\[4pt]
+\texttt{score\_ground\_up\_smooth.json} &
+Same as ground-up, with the cliff-free UI gate \eqref{eq:t-ui-smooth}.
+This is the Phase~3b/3c score. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The default \texttt{ScoreConfig()} in the code still matches the original
+five-term score, so old rows and tests stay valid. Production searches load a
+JSON config.
+
+%-------------------------------------------------------------------------------
+\section{Locomotion loss}
+
+The locomotion score asks a different question: does the muscle pattern crawl
+the right way, straight, and steadily? It does not reuse the fictive \(J_c\).
+Do not compare a fictive \(J\) with a locomotion \(J\).
+
+\subsection{Stage 1: neural gates}
+
+The network is simulated and scored as above. \texttt{simple-worm} is called
+only if the command is a rhythm, has enough cycles, keeps alternation, is not
+harmonic, and, when enabled, is not drifting. Two differences from the fictive
+gates:
+\begin{itemize}
+\item \texttt{check\_unwrap} is false by default. A short wave is handed to
+the body, rather than rejected by six-segment phase unwrapping.
+\item A hard upper frequency gate rejects \(f>1.0\,\mathrm{Hz}\) before the
+body runs. A local pilot on 19~December dropped \(J\) by buzzing at
+\(1.72\,\mathrm{Hz}\).
+\end{itemize}
+If Stage~1 fails, \(\Jc=1000\) and the body is not run.
+
+\subsection{Stage 2: body terms}
+
+The 18 muscle \DV{} traces from the last \(20\,\mathrm{s}\) are splined onto
+95 rod points, rescaled to peak curvature \(6.3\,L^{-1}\), and run in
+\texttt{simple-worm} at \(K=10\) with ends held. The body returns directed
+speed \(v_{\mathrm{cmd}}\) in the commanded direction, and unsigned
+straightness
+\[
+s = \frac{|\text{displacement}|}{\text{path length}}.
+\]
+Signed straightness is
+\begin{equation}
+s_{\mathrm{dir}}
+=
+\begin{cases}
+0, & v_{\mathrm{cmd}}=0,\\
+\operatorname{sign}(v_{\mathrm{cmd}})\, s, & \text{otherwise},
+\end{cases}
+\qquad
+s_{\mathrm{dir}}\in[-1,1].
+\label{eq:sdir}
+\end{equation}
+A worm that travels the wrong way in a straight line therefore gets
+\(s_{\mathrm{dir}}<0\), and is not rewarded.
+
+The per-command locomotion score is
+\begin{equation}
+\begin{aligned}
+\Jc
+&=
+w_{\mathrm{speed}}\,
+\min\bigl(\max(0,\, 1 - v_{\mathrm{cmd}}/v_{\mathrm{ref}}),\, 4\bigr) \\
+&\quad
++ w_{\mathrm{straight}}\, (1 - s_{\mathrm{dir}}) \\
+&\quad
++ w_{\mathrm{stab}}\, t_{\mathrm{stab}}
++ w_f\, t_f
++ w_{\mathrm{asym}}\, t_{\mathrm{asym}}.
+\end{aligned}
+\label{eq:loco}
+\end{equation}
+Here \(v_{\mathrm{ref}}=0.22\,L/\mathrm{s}\), near the synthetic-wave speed
+ceiling at this body setting. Stability, frequency, and peak asymmetry are
+the same quantities as in the fictive loss. Commands and starts are combined
+exactly as in \eqref{eq:ensemble}--\eqref{eq:bottleneck}.
+
+\paragraph{Why this loss exists.}
+A better fictive score did not mean a better crawl. Phase~2 \(\times 10\)
+produced a clockwork AVB wave with \(\PA=+1.46\) that backed up, because
+sharp harmonics aliased backwards across six segments. After the fictive
+campaign closed at \(0/125{,}829\) full-span bidirectional waves, the next
+test was to optimise crawling itself.
+
+\paragraph{v1 versus v2.}
+\texttt{score\_locomotion.json} used
+\(w_{\mathrm{speed}}=w_{\mathrm{straight}}=w_{\mathrm{stab}}=1\) and
+\(w_f=2\), with \(w_{\mathrm{asym}}=0\). That search confirmed the
+homogeneous span ceiling and found a dorsal-twitch cheat:
+\(\mathrm{pk\_asym}=0.75\), slow straight inching. v2, in
+\texttt{score\_locomotion\_v2.json}, raised speed weight to \(3\) and set
+\(w_{\mathrm{asym}}=2\) with the same \(0.08\) hinge. Re-scoring the v1
+passers dropped the twitch solutions from first place to ranks \(302\) and
+\(307\) of \(1{,}589\). The live v2 winner still has
+\(\mathrm{pk\_asym}\approx 0.17\)--\(0.22\), so the hinge did not remove
+asymmetry completely.
+
+%-------------------------------------------------------------------------------
+\section{What the two losses do not score}
+
+The body map rescales every wave to the same peak curvature, so a weak
+oscillation is stretched to the same bend amplitude. The mapping is
+open-loop: the rod does not feed back into the network. Proprioception and
+drive gradients exist in \texttt{src/model.py} and are off in these searches.
+\(H_2/H_1\) and \(H_3/H_1\) are recorded and not scored. A \(30\,\mathrm{s}\)
+locomotion score can still hide later drift, which is why finalists are
+rechecked at \(90\,\mathrm{s}\).
+
+%-------------------------------------------------------------------------------
+\section{Code map}
+
+\begin{center}
+\small
+\begin{tabular}{ll}
+\toprule
+Quantity & Where it is computed \\
+\midrule
+Phasor, \(\PA\), UI, \DV{} phase, gates & \texttt{src/metrics.py} \\
+Fictive terms, gates, combine & \texttt{src/score.py} \\
+Body map and directed speed & \texttt{src/body.py} \\
+Locomotion gates and terms & \texttt{src/locomotion.py} \\
+Fictive configs & \texttt{configs/score\_*.json} \\
+Locomotion configs & \texttt{configs/score\_locomotion*.json} \\
+Synthetic-wave evidence & \texttt{docs/analysis/2026-12-07\_simple\_worm\_mechanics/} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
