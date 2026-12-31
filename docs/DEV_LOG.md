@@ -267,3 +267,6 @@ Chris asked to remove the UI, DC, stability, and locomotion speed caps. Those fi
 
 ## 2026-12-30 — Fictive uncapped no-floor HPC round chosen first
 Chris chose the fictive search and said it goes first. Commands in `docs/wulver_nofloor_commands.md` now submit `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30` with `configs/score_ground_up_smooth_nofloor.json`. Config load check passed. Wulver SSH still fails noninteractive auth, so no job was submitted.
+
+## 2026-12-30 — Chris submitted the fictive Wulver runs
+Chris reported that he sent the runs and will bring them back before merging, so the new fictive result can be compared with Phase 3c. PR #7 stays open. This machine still cannot query the Wulver queue.

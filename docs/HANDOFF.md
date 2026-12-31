@@ -852,3 +852,14 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: The next cluster run is the fictive search with the free allowances and scoring ceilings removed; locomotion waits until that run is done.
 - Decisions needed: (1) Wulver login, so the fictive job can be submitted; (2) whether the P/A bands and frequency bands should stay.
 - Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `docs/wulver_nofloor_commands.md`, `docs/DEV_LOG.md`, `docs/STATE.md`, `docs/HANDOFF.md`. [Flag for Vault: fictive uncapped no-floor round chosen first; HPC job not submitted.]
+
+## 2026-12-30 19:26 — Chris submitted the fictive runs; merge waits until the results are compared with Phase 3c
+- What was done: Chris reported that he sent the runs. He will bring them back before the PR, so we can see whether anything differs from the previous fictive result. Logged that hold. Did not merge PR #7. This machine still cannot log in to Wulver, so the job ids and output paths were not verified here.
+- Result (tested scope: Chris's report only; no new local simulations; Wulver SSH from this machine still fails):
+  - Runs are in flight on Wulver, submitted by Chris.
+  - Comparison baseline remains Phase 3c `×10` `pop 100`: `J = 1.331`, `P/A ≈ +0.170 / −0.185`, same central parameter valley, `0 / 125,829` full-span bidirectional steady candidates.
+  - Raw `J` will not match Phase 3c, because the floors and caps changed. The comparison is the waves, spans, parameters, and whether the homogeneous ceiling moved.
+- Why it matters: the scoring change should be judged by the returned search, not by merging the code first.
+- Say it to a collaborator: The new fictive cluster runs are submitted; we will compare them with the previous fictive search before merging the scoring change.
+- Decisions needed: none until the results come back. Then: did the new loss change the fictive result, and should PR #7 merge?
+- Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `docs/STATE.md`, `docs/HANDOFF.md`, `docs/DEV_LOG.md`. [Flag for Vault: fictive runs submitted by Chris; merge held pending comparison.]
