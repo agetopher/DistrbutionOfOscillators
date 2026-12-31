@@ -841,3 +841,14 @@ Newest at the bottom. Format in `.claude/CLAUDE.md`.
 - Say it to a collaborator: We removed the scoring ceilings from the next-round loss, so a worse waveform defect keeps increasing the cost instead of saturating at a fixed cap.
 - Decisions needed: (1) which search to run next: fictive Phase 3c-style `×10` `pop 100` with `score_ground_up_smooth_nofloor.json`, or locomotion v2 cold-start `×10` `pop 40` with `score_locomotion_v2_nofloor.json`; (2) whether the P/A bands and frequency bands should stay; (3) Wulver login from this machine.
 - Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `src/metrics.py`, `src/score.py`, `src/locomotion.py`, `configs/score_ground_up_smooth_nofloor.json`, `configs/score_locomotion_v2_nofloor.json`, `tests/test_ground_up_loss.py`, `tests/test_locomotion.py`, `docs/wulver_nofloor_commands.md`, `docs/DEV_LOG.md`, `docs/STATE.md`, `docs/HANDOFF.md`. [Flag for Vault: scoring caps removed from next-round configs.]
+
+## 2026-12-30 19:20 — Next HPC search is the fictive uncapped no-floor round, and it goes first
+- What was done: Chris chose the fictive search and said it needs to be done first. Logged that decision. Updated `docs/wulver_nofloor_commands.md` so the next submitted job is the Phase 3c-style fictive run with `configs/score_ground_up_smooth_nofloor.json` (`×10`, `pop 100`, dithered mutation, `300` generations). Locomotion commands stay in the file but are marked as waiting. Rechecked Wulver SSH and reloaded the fictive config locally. No job was submitted.
+- Result (tested scope: Mac config load only; Wulver SSH; no new DE):
+  - `score_ground_up_smooth_nofloor.json` loads with floors `0` and caps null. `dc_h1 = 5` scores `5`; stability `2.2` scores `2.2`.
+  - Wulver still answers, then rejects noninteractive login: `Permission denied (gssapi-keyex,gssapi-with-mic,keyboard-interactive)`. No job id.
+  - Reserved output: `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30`.
+- Why it matters: the next cluster search is now specified. It will test whether removing the floors and caps changes the 7-parameter fictive result before any locomotion rerun.
+- Say it to a collaborator: The next cluster run is the fictive search with the free allowances and scoring ceilings removed; locomotion waits until that run is done.
+- Decisions needed: (1) Wulver login, so the fictive job can be submitted; (2) whether the P/A bands and frequency bands should stay.
+- Commits / branches / files: `cursor/remove-loss-caps-d8f4`; `docs/wulver_nofloor_commands.md`, `docs/DEV_LOG.md`, `docs/STATE.md`, `docs/HANDOFF.md`. [Flag for Vault: fictive uncapped no-floor round chosen first; HPC job not submitted.]

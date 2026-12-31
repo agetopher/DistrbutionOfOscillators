@@ -264,3 +264,6 @@ Removed the zero-score hinges Chris objected to on 29 December by adding `config
 
 ## 2026-12-30 — Remove scoring ceilings from no-floor configs
 Chris asked to remove the UI, DC, stability, and locomotion speed caps. Those fields now accept `null` (no ceiling). The no-floor production configs set all four to null. Historical configs keep the old numeric caps. `max_outside` still requires a finite `ui_cap`. Fast suite: `100 passed, 3 skipped`. Branch: `cursor/remove-loss-caps-d8f4`.
+
+## 2026-12-30 — Fictive uncapped no-floor HPC round chosen first
+Chris chose the fictive search and said it goes first. Commands in `docs/wulver_nofloor_commands.md` now submit `results/de_groundup_smooth_nofloor_x10_pop100_2026-12-30` with `configs/score_ground_up_smooth_nofloor.json`. Config load check passed. Wulver SSH still fails noninteractive auth, so no job was submitted.
